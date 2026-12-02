@@ -3393,6 +3393,86 @@
       }
     },
     {
+      "key": "runner.artifacts.list",
+      "display_name": "List job artifacts",
+      "category": "runner",
+      "description": "Artifacts a coding runner job produced. Passthrough: shape defined by the bound endpoint (Coding Runner MCP).",
+      "effect": "read",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "runner.artifacts.read",
+      "display_name": "Read job artifact",
+      "category": "runner",
+      "description": "Contents of one coding runner job artifact. Passthrough: shape defined by the bound endpoint (Coding Runner MCP).",
+      "effect": "read",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "runner.jobs.cancel",
+      "display_name": "Cancel coding job",
+      "category": "runner",
+      "description": "Cancel a coding runner job. Passthrough: shape defined by the bound endpoint (Coding Runner MCP).",
+      "effect": "write",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "runner.jobs.get",
+      "display_name": "Get coding job",
+      "category": "runner",
+      "description": "State of a coding runner job. Passthrough: shape defined by the bound endpoint (Coding Runner MCP).",
+      "effect": "read",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "runner.jobs.start",
+      "display_name": "Start coding job",
+      "category": "runner",
+      "description": "Start a job on the coding runner. Passthrough: shape defined by the bound endpoint (Coding Runner MCP).",
+      "effect": "write",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
       "key": "sla.compute",
       "display_name": "Compute first-response + resolution SLA state for a thread",
       "category": "sla",
@@ -4019,6 +4099,278 @@
           }
         }
       }
+    },
+    {
+      "key": "work_items.ask_decision",
+      "display_name": "Ask for a decision",
+      "category": "work_items",
+      "description": "Ask a person for a decision on a work item and hold it until they answer. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "effect": "write",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "work_items.assign",
+      "display_name": "Assign work item",
+      "category": "work_items",
+      "description": "Assign a work item to a person. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "effect": "write",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "work_items.attach",
+      "display_name": "Attach file to work item",
+      "category": "work_items",
+      "description": "Attach a file to a work item. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "effect": "write",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "work_items.attachments.list",
+      "display_name": "List work item attachments",
+      "category": "work_items",
+      "description": "Files attached to a work item. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "effect": "read",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "work_items.changes",
+      "display_name": "List work item changes",
+      "category": "work_items",
+      "description": "Work items changed in a workspace since a point in time. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "effect": "read",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "work_items.code.get",
+      "display_name": "Get workspace code settings",
+      "category": "work_items",
+      "description": "The code repositories and settings linked to a workspace. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "effect": "read",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "work_items.comment",
+      "display_name": "Comment on work item",
+      "category": "work_items",
+      "description": "Add a comment to a work item. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "effect": "write",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "work_items.comments.list",
+      "display_name": "List work item comments",
+      "category": "work_items",
+      "description": "Comments on a work item. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "effect": "read",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "work_items.decisions.list",
+      "display_name": "List work item decisions",
+      "category": "work_items",
+      "description": "Decisions asked and answered on a work item. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "effect": "read",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "work_items.get",
+      "display_name": "Get work item",
+      "category": "work_items",
+      "description": "One work item by its number or key. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "effect": "read",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "work_items.labels.list",
+      "display_name": "List labels",
+      "category": "work_items",
+      "description": "The labels available in a workspace. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "effect": "read",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "work_items.labels.update",
+      "display_name": "Change work item labels",
+      "category": "work_items",
+      "description": "Add or remove labels on a work item. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "effect": "write",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "work_items.list",
+      "display_name": "List work items",
+      "category": "work_items",
+      "description": "List a workspace's work items. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "effect": "read",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "work_items.members.list",
+      "display_name": "List workspace members",
+      "category": "work_items",
+      "description": "People in a workspace (for assignment and mentions). Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "effect": "read",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "work_items.pull_requests.list",
+      "display_name": "List work item pull requests",
+      "category": "work_items",
+      "description": "Pull requests linked to a work item. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "effect": "read",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "work_items.statuses.list",
+      "display_name": "List workflow statuses",
+      "category": "work_items",
+      "description": "The workflow statuses a work item can move to. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "effect": "read",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
+    },
+    {
+      "key": "work_items.update_status",
+      "display_name": "Update work item status",
+      "category": "work_items",
+      "description": "Move a work item to another workflow status. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "effect": "write",
+      "fanout": false,
+      "traits": [
+        "passthrough"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object"
+      },
+      "response_schema": {}
     }
   ]
 }
