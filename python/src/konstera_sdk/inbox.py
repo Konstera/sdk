@@ -71,7 +71,10 @@ class InboxService:
                 id. 1-200 characters. The same `ref` always maps to the same
                 thread for this agent.
             status: `"open"` while the work is in progress, `"closed"` when it
-                is finished.
+                is finished. While the thread waits on a reviewer (a pending
+                approval draft), `status` is ignored and the note is still
+                added; withdraw the approval first (`ctx.human.withdraw`) to
+                close the thread.
             subject: Thread title shown in the Inbox. Used when the thread is
                 created; optional on later calls.
             note: Markdown note added to the thread, up to 4000 characters.

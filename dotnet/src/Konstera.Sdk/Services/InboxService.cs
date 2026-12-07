@@ -40,7 +40,9 @@ public sealed class InboxService
     /// Open or update this agent's Inbox thread for <paramref name="threadRef"/>.
     /// </summary>
     /// <param name="threadRef">Stable key for the tracked work, 1-200 characters.</param>
-    /// <param name="status">"open" while the work is in progress, "closed" when finished.</param>
+    /// <param name="status">"open" while the work is in progress, "closed" when finished. While the
+    /// thread waits on a reviewer (a pending approval draft), the status is ignored and the note is
+    /// still added; withdraw the approval first (<see cref="HumanService.WithdrawAsync"/>) to close the thread.</param>
     /// <param name="subject">Thread title; used when the thread is created.</param>
     /// <param name="noteMd">Markdown note added to the thread, up to 4000 characters.</param>
     public async Task<InboxThread> ThreadAsync(
