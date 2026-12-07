@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Konstera.Sdk;
 using Konstera.Sdk.Internal;
 using Konstera.Sdk.Services;
@@ -10,6 +9,10 @@ namespace Konstera.Sdk.Tests;
 /// Direct-run tests for the HumanService additions (expiry and withdraw).
 /// No kernel is reachable here, so the range check and the kernel-required
 /// path are what can be exercised.
+/// Known gap: the argument shape (expiresInHours only when given, reason only
+/// when given) is not asserted here. KernelMcpClient is a concrete class with no
+/// seam, and the Konstera.Sdk Json options are internal with no
+/// InternalsVisibleTo. The shape is covered by python/tests/test_human.py.
 /// </summary>
 public sealed class HumanServiceTests
 {

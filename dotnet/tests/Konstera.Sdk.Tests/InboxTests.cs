@@ -8,8 +8,13 @@ namespace Konstera.Sdk.Tests;
 
 /// <summary>
 /// Direct-run tests for InboxService. No kernel is reachable here, so the
-/// kernel-required path and the result shape are exercised; the argument
-/// shape is covered by the Python SDK tests (test_inbox.py).
+/// kernel-required path and the result shape are exercised.
+/// Known gap: the argument shape (instanceId, threadRef, status, subject and
+/// noteMd only when given) is not asserted here. KernelMcpClient is a concrete
+/// class with no seam, so no recording fake can be injected without changing
+/// production code. The shape is covered by python/tests/test_inbox.py.
+/// The result parser uses default Web options because the SDK's Json.Options is
+/// internal and not visible to this test assembly.
 /// </summary>
 public sealed class InboxTests
 {

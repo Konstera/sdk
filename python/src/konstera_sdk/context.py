@@ -75,7 +75,7 @@ class AgentContext:
     agents: AgentsService        # M7a
     artifact: ArtifactService    # M7b
     human: HumanService          # M7c
-    inbox: InboxService          # agent's own Inbox thread (KOW-1317)
+    inbox: InboxService          # agent's own Inbox thread
     rule: RuleService            # M7d
     connector: ConnectorService  # ADR-009
     capability: CapabilityService  # ADR-013 — purpose-first indirection over connectors
