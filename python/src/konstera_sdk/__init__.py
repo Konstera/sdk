@@ -35,6 +35,7 @@ from .context import AgentContext
 from .cost import CostService
 from .credentials import CredentialsService
 from .human import HumanDecision, HumanService
+from .inbox import InboxService, InboxThread
 from .llm import LlmResult, LlmService
 from .logging import LogService
 from .rule import Rule, RuleService, RuleSummary
@@ -87,6 +88,8 @@ __all__ = [
     "GlossaryTerm",
     "HumanDecision",
     "HumanService",
+    "InboxService",
+    "InboxThread",
     "LlmResult",
     "LlmService",
     "LogService",

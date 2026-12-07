@@ -32,7 +32,7 @@ from typing import Any, Literal
 from ._mcp import KernelMcpClient
 
 Tier = Literal["T0", "T1", "T2", "T3"]
-Status = Literal["pending", "approved", "rejected", "reworked", "blocked", "expired"]
+Status = Literal["pending", "approved", "rejected", "reworked", "blocked", "expired", "withdrawn"]
 Decision = Literal["approve", "reject", "rework"]
 
 
@@ -87,6 +87,7 @@ class HumanService:
         invocation_id: str | None = None,
         wait_seconds: int | None = None,
         parent_approval_id: str | None = None,
+        expires_in_hours: int | None = None,
     ) -> HumanDecision:
         """Submit an approval request.
 
@@ -115,6 +116,14 @@ class HumanService:
                 (ADR-027). When a reviewer rejects an approval and the agent
                 re-submits a revised version, pass the first `approval_id`
                 here so the kernel treats both as one draft chain.
+            expires_in_hours: Hours a pending approval waits before it expires,
+                1-336 (14 days). Applies only when the approval is still pending
+                after submission (T1, or a T2/T3 turned pending by the autonomy
+                brake); ignored for approvals that resolve at submit. Omit for
+                the platform defaults (T1 24 h, T2 7 d).
+
+        Raises:
+            ValueError: If `expires_in_hours` is outside 1-336. Nothing is sent.
 
         Returns:
             `HumanDecision` snapshot. For T0 → `status="blocked"`. For T2/T3
@@ -134,6 +143,10 @@ class HumanService:
             >>> if decision.is_approved:
             ...     await ctx.capability.call("tickets.reply", id=ticket_id, body=draft)
         """
+        if expires_in_hours is not None and not (1 <= expires_in_hours <= 336):
+            raise ValueError(
+                f"expires_in_hours must be between 1 and 336, got {expires_in_hours}"
+            )
         args: dict[str, Any] = {
             "instanceId": self._instance,
             "kind": kind,
@@ -150,6 +163,8 @@ class HumanService:
             args["invocationId"] = invocation_id
         if parent_approval_id is not None:
             args["parentApprovalId"] = parent_approval_id
+        if expires_in_hours is not None:
+            args["expiresInHours"] = expires_in_hours
 
         raw = await self._mcp.call_tool_for_result("human_submit", args)
         decision = self._parse(raw)
@@ -207,6 +222,38 @@ class HumanService:
                 "timeoutSeconds": timeout_seconds,
             },
         )
+        return self._parse(raw)
+
+    async def withdraw(self, approval_id: str, *, reason: str | None = None) -> HumanDecision:
+        """Withdraw a pending approval this agent submitted.
+
+        Use it when the agent no longer wants the decision, for example
+        because the underlying work was superseded. The approval moves to
+        `status="withdrawn"`, which counts as resolved, so a reviewer can no
+        longer act on it.
+
+        Args:
+            approval_id: UUID of a pending approval this instance submitted.
+            reason: Optional note explaining the withdrawal, up to 500 characters.
+
+        Returns:
+            `HumanDecision` snapshot with `status="withdrawn"`.
+
+        Example:
+            >>> # The ticket was closed while the approval was still pending
+            >>> approval_id = await ctx.state.get("pending-reply-approval")
+            >>> decision = await ctx.human.withdraw(
+            ...     approval_id, reason="Ticket closed by customer"
+            ... )
+            >>> assert decision.status == "withdrawn"
+        """
+        args: dict[str, Any] = {
+            "instanceId": self._instance,
+            "approvalId": approval_id,
+        }
+        if reason is not None:
+            args["reason"] = reason
+        raw = await self._mcp.call_tool_for_result("human_withdraw", args)
         return self._parse(raw)
 
     async def list_pending(

@@ -16,6 +16,7 @@ from .connector import ConnectorService
 from .cost import CostService
 from .credentials import CredentialsService
 from .human import HumanService
+from .inbox import InboxService
 from .llm import LlmService
 from .logging import LogService
 from .rule import RuleService
@@ -74,6 +75,7 @@ class AgentContext:
     agents: AgentsService        # M7a
     artifact: ArtifactService    # M7b
     human: HumanService          # M7c
+    inbox: InboxService          # agent's own Inbox thread
     rule: RuleService            # M7d
     connector: ConnectorService  # ADR-009
     capability: CapabilityService  # ADR-013 — purpose-first indirection over connectors
@@ -117,6 +119,7 @@ class AgentContext:
             agents=AgentsService(mcp, instance_id),
             artifact=ArtifactService(mcp, instance_id),
             human=HumanService(mcp, instance_id),
+            inbox=InboxService(mcp, instance_id),
             rule=RuleService(mcp, instance_id),
             connector=ConnectorService(mcp, instance_id),
             capability=CapabilityService(mcp, instance_id),

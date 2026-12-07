@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import pytest
+
 from konstera_sdk.human import HumanDecision, HumanService
 
 
@@ -297,3 +299,62 @@ class TestFromDictMapper:
         assert d.approver_role == "cfo"
         assert d.decision_reason == "Signed off"
         assert d.decided_at == "2026-10-21T13:00:00Z"
+
+
+class TestExpiresInHours:
+    async def test_request_sends_expires_in_hours(self):
+        mcp = RecordingMcp(responses=[json.dumps(_decision_dict())])
+        svc = HumanService(mcp, "inst-1")  # type: ignore[arg-type]
+
+        await svc.request(kind="k", tier="T1", summary="s", expires_in_hours=72)
+
+        args = mcp.calls[0][1]
+        assert args["expiresInHours"] == 72
+
+    async def test_request_omits_expires_in_hours_by_default(self):
+        mcp = RecordingMcp(responses=[json.dumps(_decision_dict())])
+        svc = HumanService(mcp, "inst-1")  # type: ignore[arg-type]
+
+        await svc.request(kind="k", tier="T1", summary="s")
+
+        assert "expiresInHours" not in mcp.calls[0][1]
+
+    @pytest.mark.parametrize("hours", [0, 337])
+    async def test_request_rejects_expires_in_hours_out_of_range(self, hours):
+        mcp = RecordingMcp(responses=[json.dumps(_decision_dict())])
+        svc = HumanService(mcp, "inst-1")  # type: ignore[arg-type]
+
+        with pytest.raises(ValueError, match="1 and 336"):
+            await svc.request(kind="k", tier="T1", summary="s", expires_in_hours=hours)
+
+        assert mcp.calls == []
+
+
+class TestWithdraw:
+    async def test_withdraw_sends_instance_and_approval_id(self):
+        mcp = RecordingMcp(responses=[json.dumps(_decision_dict(status="withdrawn"))])
+        svc = HumanService(mcp, "inst-1")  # type: ignore[arg-type]
+
+        await svc.withdraw("appr-1")
+
+        tool, args = mcp.calls[0]
+        assert tool == "human_withdraw"
+        assert args == {"instanceId": "inst-1", "approvalId": "appr-1"}
+
+    async def test_withdraw_sends_reason_when_given(self):
+        mcp = RecordingMcp(responses=[json.dumps(_decision_dict(status="withdrawn"))])
+        svc = HumanService(mcp, "inst-1")  # type: ignore[arg-type]
+
+        await svc.withdraw("appr-1", reason="ticket closed")
+
+        assert mcp.calls[0][1]["reason"] == "ticket closed"
+
+    async def test_withdraw_parses_withdrawn_as_resolved(self):
+        mcp = RecordingMcp(responses=[json.dumps(_decision_dict(status="withdrawn"))])
+        svc = HumanService(mcp, "inst-1")  # type: ignore[arg-type]
+
+        result = await svc.withdraw("appr-1")
+
+        assert result.status == "withdrawn"
+        assert result.is_resolved is True
+        assert result.is_approved is False
