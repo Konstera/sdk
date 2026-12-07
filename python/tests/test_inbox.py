@@ -25,7 +25,9 @@ class RecordingMcp:
 
 class TestThread:
     async def test_inbox_thread_sends_ref_status_subject_note(self):
-        mcp = RecordingMcp(responses=[json.dumps({"threadId": "t-1", "created": True, "noteId": "n-1"})])
+        mcp = RecordingMcp(
+            responses=[json.dumps({"threadId": "t-1", "created": True, "noteId": "n-1"})]
+        )
         svc = InboxService(mcp, "inst-1")  # type: ignore[arg-type]
 
         await svc.thread(ref="ticket-4411", status="open", subject="Reply", note="Working")
@@ -41,7 +43,9 @@ class TestThread:
         }
 
     async def test_inbox_thread_omits_absent_optionals(self):
-        mcp = RecordingMcp(responses=[json.dumps({"threadId": "t-1", "created": False, "noteId": None})])
+        mcp = RecordingMcp(
+            responses=[json.dumps({"threadId": "t-1", "created": False, "noteId": None})]
+        )
         svc = InboxService(mcp, "inst-1")  # type: ignore[arg-type]
 
         await svc.thread(ref="ticket-4411", status="closed")
@@ -53,7 +57,9 @@ class TestThread:
         }
 
     async def test_inbox_thread_parses_result(self):
-        mcp = RecordingMcp(responses=[json.dumps({"threadId": "t-1", "created": True, "noteId": "n-1"})])
+        mcp = RecordingMcp(
+            responses=[json.dumps({"threadId": "t-1", "created": True, "noteId": "n-1"})]
+        )
         svc = InboxService(mcp, "inst-1")  # type: ignore[arg-type]
 
         result = await svc.thread(ref="ticket-4411", status="open", note="Working")
@@ -61,7 +67,9 @@ class TestThread:
         assert result == InboxThread(thread_id="t-1", created=True, note_id="n-1")
 
     async def test_inbox_thread_parses_result_without_note(self):
-        mcp = RecordingMcp(responses=[json.dumps({"threadId": "t-1", "created": False, "noteId": None})])
+        mcp = RecordingMcp(
+            responses=[json.dumps({"threadId": "t-1", "created": False, "noteId": None})]
+        )
         svc = InboxService(mcp, "inst-1")  # type: ignore[arg-type]
 
         result = await svc.thread(ref="ticket-4411", status="closed")
