@@ -32,6 +32,7 @@ public sealed class AgentContext
     public required AgentsService      Agents      { get; init; }  // M7a
     public required ArtifactService    Artifact    { get; init; }  // M7b
     public required HumanService       Human       { get; init; }  // M7c
+    public required InboxService       Inbox       { get; init; }  // agent's own Inbox thread
     public required RuleService        Rule        { get; init; }  // M7d
     public required ConnectorService   Connector   { get; init; }  // ADR-009
     public required CapabilityService  Capability  { get; init; }  // ADR-013
@@ -70,6 +71,7 @@ public sealed class AgentContext
             Agents        = new AgentsService(mcp, instanceId),
             Artifact      = new ArtifactService(mcp, instanceId),
             Human         = new HumanService(mcp, instanceId),
+            Inbox         = new InboxService(mcp, instanceId),
             Rule          = new RuleService(mcp, instanceId),
             Connector     = new ConnectorService(mcp, instanceId),
             Capability    = new CapabilityService(mcp, instanceId),

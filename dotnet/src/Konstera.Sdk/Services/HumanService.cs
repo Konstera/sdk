@@ -23,7 +23,7 @@ public sealed record HumanDecision(
     [property: JsonPropertyName("decidedAt")]            string? DecidedAt,
     [property: JsonPropertyName("detail")]               JsonElement? Detail)
 {
-    public bool IsResolved => Status is "approved" or "rejected" or "expired";
+    public bool IsResolved => Status is "approved" or "rejected" or "expired" or "withdrawn";
     public bool IsApproved => Status == "approved";
 }
 
@@ -35,7 +35,8 @@ public sealed record HumanRequestOptions(
     string? SubmitterRole = null,
     string? InvocationId = null,
     IReadOnlyList<string>? Options = null,
-    int? WaitSeconds = null);
+    int? WaitSeconds = null,
+    int? ExpiresInHours = null);
 
 /// <summary>
 /// Human approval service. Tier semantics (T0-T3) mirror finance-req doc
@@ -56,6 +57,12 @@ public sealed class HumanService
 
     public async Task<HumanDecision> RequestAsync(HumanRequestOptions opts, CancellationToken ct = default)
     {
+        if (opts.ExpiresInHours is { } eh && (eh < 1 || eh > 336))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(opts), eh, "ExpiresInHours must be between 1 and 336.");
+        }
+
         var args = new Dictionary<string, object?>
         {
             ["instanceId"] = _instanceId,
@@ -67,6 +74,7 @@ public sealed class HumanService
         if (opts.Options is not null)       args["optionsJson"]   = JsonSerializer.Serialize(opts.Options, Json.Options);
         if (opts.SubmitterRole is not null) args["submitterRole"] = opts.SubmitterRole;
         if (opts.InvocationId is not null)  args["invocationId"]  = opts.InvocationId;
+        if (opts.ExpiresInHours is { } hours) args["expiresInHours"] = hours;
 
         var raw = await _mcp.CallToolForResultAsync("human_submit", args, ct);
         var decision = JsonSerializer.Deserialize<HumanDecision>(raw ?? "{}", Json.Options)!;
@@ -104,6 +112,23 @@ public sealed class HumanService
                 ["timeoutSeconds"]   = timeoutSeconds,
             },
             ct);
+        return JsonSerializer.Deserialize<HumanDecision>(raw ?? "{}", Json.Options)!;
+    }
+
+    /// <summary>
+    /// Withdraw a pending approval this agent submitted. The approval moves to
+    /// <c>withdrawn</c>, which counts as resolved; a reviewer can no longer act on it.
+    /// </summary>
+    public async Task<HumanDecision> WithdrawAsync(
+        string approvalId, string? reason = null, CancellationToken ct = default)
+    {
+        var args = new Dictionary<string, object?>
+        {
+            ["instanceId"] = _instanceId,
+            ["approvalId"] = approvalId,
+        };
+        if (reason is not null) args["reason"] = reason;
+        var raw = await _mcp.CallToolForResultAsync("human_withdraw", args, ct);
         return JsonSerializer.Deserialize<HumanDecision>(raw ?? "{}", Json.Options)!;
     }
 
