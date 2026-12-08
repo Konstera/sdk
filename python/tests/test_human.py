@@ -358,3 +358,47 @@ class TestWithdraw:
         assert result.status == "withdrawn"
         assert result.is_resolved is True
         assert result.is_approved is False
+
+
+class TestReopen:
+    async def test_reopen_sends_message(self):
+        mcp = RecordingMcp(responses=[json.dumps(_decision_dict(reopenMessage="please redo"))])
+        svc = HumanService(mcp, "inst-1")  # type: ignore[arg-type]
+
+        await svc.reopen("appr-1", message="please redo")
+
+        tool, args = mcp.calls[0]
+        assert tool == "human_reopen"
+        assert args == {"instanceId": "inst-1", "approvalId": "appr-1", "message": "please redo"}
+
+    async def test_reopen_parses_pending_with_message(self):
+        mcp = RecordingMcp(
+            responses=[
+                json.dumps(
+                    _decision_dict(
+                        status="pending", reopenMessage="Fixed the lint", reopenHistory=[{"n": 1}]
+                    )
+                )
+            ]
+        )
+        svc = HumanService(mcp, "inst-1")  # type: ignore[arg-type]
+
+        result = await svc.reopen("appr-1", message="Fixed the lint")
+
+        assert result.status == "pending"
+        assert result.is_resolved is False
+        assert result.reopen_message == "Fixed the lint"
+
+    async def test_reopen_message_defaults_to_none(self):
+        d = HumanService._from_dict(_decision_dict())
+        assert d.reopen_message is None
+
+    @pytest.mark.parametrize("message", ["", "   ", "x" * 501])
+    async def test_reopen_requires_message(self, message: str):
+        mcp = RecordingMcp(responses=[])
+        svc = HumanService(mcp, "inst-1")  # type: ignore[arg-type]
+
+        with pytest.raises(ValueError, match="1 and 500"):
+            await svc.reopen("appr-1", message=message)
+
+        assert mcp.calls == []

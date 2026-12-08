@@ -56,6 +56,7 @@ class HumanDecision:
     decided_at: str | None
     expires_at: str | None
     detail: dict[str, Any] = field(default_factory=dict)
+    reopen_message: str | None = None
 
     @property
     def is_resolved(self) -> bool:
@@ -256,6 +257,42 @@ class HumanService:
         raw = await self._mcp.call_tool_for_result("human_withdraw", args)
         return self._parse(raw)
 
+    async def reopen(self, approval_id: str, *, message: str) -> HumanDecision:
+        """Reopen a decided approval so the reviewer looks at it again.
+
+        Use it after acting on feedback (for example a rework request): the
+        approval returns to `status="pending"` and carries your `message`
+        as `reopen_message`, so the reviewer sees what changed.
+
+        Args:
+            approval_id: UUID of an approval this instance submitted.
+            message: What changed since the last decision. 1 to 500 characters
+                after trimming.
+
+        Returns:
+            `HumanDecision` snapshot with `status="pending"` and `reopen_message` set.
+
+        Raises:
+            ValueError: If `message` is empty or longer than 500 characters
+                after trimming. No call is made.
+
+        Example:
+            >>> decision = await ctx.human.reopen(
+            ...     approval_id, message="Addressed the review comments"
+            ... )
+            >>> assert decision.status == "pending"
+        """
+        trimmed = message.strip() if isinstance(message, str) else ""
+        if not 1 <= len(trimmed) <= 500:
+            raise ValueError("message must be between 1 and 500 characters")
+        args: dict[str, Any] = {
+            "instanceId": self._instance,
+            "approvalId": approval_id,
+            "message": trimmed,
+        }
+        raw = await self._mcp.call_tool_for_result("human_reopen", args)
+        return self._parse(raw)
+
     async def list_pending(
         self, *, mine_only: bool = False, limit: int = 50
     ) -> list[HumanDecision]:
@@ -315,4 +352,5 @@ class HumanService:
             decided_at=d.get("decidedAt"),
             expires_at=d.get("expiresAt"),
             detail=d.get("detail") or {},
+            reopen_message=d.get("reopenMessage"),
         )

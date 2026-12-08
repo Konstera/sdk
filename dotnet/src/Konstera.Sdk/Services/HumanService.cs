@@ -21,7 +21,8 @@ public sealed record HumanDecision(
     [property: JsonPropertyName("decisionReason")]       string? DecisionReason,
     [property: JsonPropertyName("submittedAt")]          string SubmittedAt,
     [property: JsonPropertyName("decidedAt")]            string? DecidedAt,
-    [property: JsonPropertyName("detail")]               JsonElement? Detail)
+    [property: JsonPropertyName("detail")]               JsonElement? Detail,
+    [property: JsonPropertyName("reopenMessage")]        string? ReopenMessage = null)
 {
     public bool IsResolved => Status is "approved" or "rejected" or "expired" or "withdrawn";
     public bool IsApproved => Status == "approved";
@@ -129,6 +130,29 @@ public sealed class HumanService
         };
         if (reason is not null) args["reason"] = reason;
         var raw = await _mcp.CallToolForResultAsync("human_withdraw", args, ct);
+        return JsonSerializer.Deserialize<HumanDecision>(raw ?? "{}", Json.Options)!;
+    }
+
+    /// <summary>
+    /// Reopen a decided approval so the reviewer looks at it again. The approval
+    /// returns to <c>pending</c> and carries <paramref name="message"/> as
+    /// <see cref="HumanDecision.ReopenMessage"/>. The message must be 1 to 500
+    /// characters after trimming, otherwise <see cref="ArgumentException"/> is thrown
+    /// and no call is made.
+    /// </summary>
+    public async Task<HumanDecision> ReopenAsync(
+        string approvalId, string message, CancellationToken ct = default)
+    {
+        var trimmed = (message ?? string.Empty).Trim();
+        if (trimmed.Length is < 1 or > 500)
+            throw new ArgumentException("message must be between 1 and 500 characters", nameof(message));
+        var args = new Dictionary<string, object?>
+        {
+            ["instanceId"] = _instanceId,
+            ["approvalId"] = approvalId,
+            ["message"] = trimmed,
+        };
+        var raw = await _mcp.CallToolForResultAsync("human_reopen", args, ct);
         return JsonSerializer.Deserialize<HumanDecision>(raw ?? "{}", Json.Options)!;
     }
 

@@ -59,4 +59,19 @@ public sealed class HumanServiceTests
         Assert.True(decision.IsResolved);
         Assert.False(decision.IsApproved);
     }
+
+    [Fact]
+    public async Task Reopen_Rejects_Empty_Message_Before_Any_Call()
+    {
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => BuildCtx().Human.ReopenAsync("appr-1", "   "));
+    }
+
+    [Fact]
+    public async Task Reopen_Requires_Kernel()
+    {
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => BuildCtx().Human.ReopenAsync("appr-1", "fixed it"));
+        Assert.Contains("KONSTERA_KERNEL_MCP_URL", ex.Message);
+    }
 }
