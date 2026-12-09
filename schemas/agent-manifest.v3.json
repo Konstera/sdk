@@ -41,7 +41,11 @@
         "timeoutSeconds": { "type": "integer", "minimum": 1, "maximum": 3600, "description": "Invocation timeout used by the kernel HTTP client." },
         "memoryMi":       { "type": "integer", "minimum": 32, "maximum": 32768, "description": "Container memory cap in MiB. Null uses platform default." },
         "cpuMillis":      { "type": "integer", "minimum": 50, "maximum": 32000, "description": "CPU cap in millicores (1000 = 1 core). Null uses platform default." },
-        "pidsLimit":      { "type": "integer", "minimum": 10, "maximum": 10000, "description": "Max processes/threads. Null uses platform default." }
+        "pidsLimit":      { "type": "integer", "minimum": 10, "maximum": 10000, "description": "Max processes/threads. Null uses platform default." },
+        "requiresCompanion": {
+          "type": "boolean",
+          "description": "ADR-056: declares that this agent needs a Konstera Companion pinned at deploy time (browser automation, OTP relay, anything that must run on merchant hardware). If omitted or false the Platform STILL derives true at install time when the capability list includes browser.*, otp.sms, or otp.whatsapp — authors generally should NOT set this; the derivation covers the common case. Set explicitly to force true in edge cases (future-fenced capabilities not yet in the derivation set)."
+        }
       }
     },
 
@@ -102,7 +106,7 @@
 
     "contextRequirements": {
       "type": "object",
-      "description": "ADR-038: declare context names (glossary terms, skills, ontology entities) the agent reads at runtime. The install flow cross-references these against the tenant's active Context Service repo; required names block install until present, recommended names warn. Rows written to agent_context_dependencies for the reverse-index view. All sections optional.",
+      "description": "ADR-040: declare context names (glossary terms, skills, ontology entities) the agent reads at runtime. The install flow cross-references these against the tenant's active Context Service repo; required names block install until present, recommended names warn. Rows written to agent_context_dependencies for the reverse-index view. All sections optional.",
       "additionalProperties": false,
       "properties": {
         "glossary": {
@@ -137,7 +141,7 @@
 
     "outputSchema": {
       "type": "object",
-      "description": "JSON Schema describing what the agent returns in AgentResponse.structured. Drives the dynamic output UI renderer."
+      "description": "JSON Schema describing what the agent returns in AgentResponse.structured. Drives the dynamic output UI renderer. Run history keeps only numbers, enum-like values and ids of this output unless the tenant's debug switch is on (ADR-027 §4); a property (of the top-level object, or nested through 'properties') annotated \"x-konstera-retain\": true declares that it holds no personal data and is stored as-is in run history even then (each retained field at most 64 KB, cut with a marker). Annotate an array itself to keep all its items; annotations inside 'items' are not followed."
     },
 
     "uiHints": {
@@ -150,7 +154,19 @@
         "kpiFields":         { "type": "array", "items": { "type": "string" }, "description": "Dot-paths rendered as secondary KPI tiles." },
         "tableFields":       { "type": "array", "items": { "type": "string" } },
         "collapsibleFields": { "type": "array", "items": { "type": "string" } },
-        "uiComponent":       { "type": "string", "description": "Escape hatch: name of a bespoke React component to render instead of generic renderer." }
+        "uiComponent":       { "type": "string", "description": "Escape hatch: name of a bespoke React component to render instead of generic renderer." },
+        "sampleInputs": {
+          "type": "array", "maxItems": 10,
+          "description": "Sample invocation payloads the portal offers on the agent's Developers tab (and a schedule uses when one has invocation_type poll). Used when the portal has no built-in samples for this agent id. No real customer data.",
+          "items": {
+            "type": "object", "required": ["label", "payload"], "additionalProperties": false,
+            "properties": {
+              "label":       { "type": "string", "minLength": 1, "maxLength": 80 },
+              "description": { "type": "string", "maxLength": 300 },
+              "payload":     { "type": "object" }
+            }
+          }
+        }
       }
     },
 
@@ -195,7 +211,7 @@
 
     "review_context_panels": {
       "type": "array",
-      "description": "ADR-026: the agent's default Reviewer Inbox context panel. Up to four widgets in fixed slots (header, primary, secondary, footer), at most one per slot; each widget is fed by one read-only capability the manifest declares in capabilities.needs[]. A panel whose capability isn't bound for an instance is not shown. A per-instance override (agent_review_panel_overrides) replaces this list entirely. Snake_case key as written in ADR-026.",
+      "description": "ADR-026: the agent's default Reviewer Inbox context panel. Up to four widgets in fixed slots (header, primary, secondary, footer), at most one per slot; each widget is fed by one read-only capability the manifest declares in capabilities.needs[], or by the thread's draft (source.from: draft). A panel whose capability isn't bound for an instance is not shown. With no panels declared the context panel is blank: the platform has no default. A per-instance override (agent_review_panel_overrides) replaces this list entirely. Snake_case key as written in ADR-026.",
       "maxItems": 4,
       "items": {
         "type": "object",
@@ -203,16 +219,34 @@
         "additionalProperties": false,
         "properties": {
           "slot":   { "enum": ["header", "primary", "secondary", "footer"] },
-          "widget": { "enum": ["identity_card", "metric_tile", "list", "timeseries", "kv_grid", "markdown_block"] },
+          "widget": {
+            "enum": ["identity_card", "metric_tile", "list", "timeseries", "kv_grid", "markdown_block", "links", "table", "sections"],
+            "description": "links: [{label, href?, hint?}] (http(s) or portal paths only; a row without href is text). table: {columns: [string], rows: [[value]]}. sections: [{widget, title?, empty?, data}] — the agent composes the panel per draft from the other widget types (no nesting)."
+          },
           "title":  { "type": "string", "minLength": 1, "maxLength": 100 },
+          "empty":  { "type": "string", "minLength": 1, "maxLength": 200, "description": "The note shown when the source has nothing for the thread (e.g. no record for the sender). Without it the portal shows a neutral note." },
           "source": {
-            "type": "object",
-            "required": ["capability"],
-            "additionalProperties": false,
-            "properties": {
-              "capability": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$", "description": "Capability key; must be declared in capabilities.needs[]." },
-              "args":       { "type": "object", "description": "Arguments for the capability. String values may contain {{ thread.* }}, {{ widget.<slot>.* }} or {{ tenant.* }} templates (resolved by the portal)." }
-            }
+            "description": "Where the widget's data comes from: a read-only capability called live, or (from: draft) the thread's draft itself — the agent puts the widget data in its approval detail under panels.<key>, so nothing is called when the reviewer opens the thread.",
+            "oneOf": [
+              {
+                "type": "object",
+                "required": ["capability"],
+                "additionalProperties": false,
+                "properties": {
+                  "capability": { "type": "string", "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$", "description": "Capability key; must be declared in capabilities.needs[]." },
+                  "args":       { "type": "object", "description": "Arguments for the capability. String values may contain {{ thread.* }}, {{ widget.<slot>.* }} or {{ tenant.* }} templates (resolved by the portal)." }
+                }
+              },
+              {
+                "type": "object",
+                "required": ["from", "key"],
+                "additionalProperties": false,
+                "properties": {
+                  "from": { "const": "draft" },
+                  "key":  { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,39}$", "description": "Entry of the draft's detail.panels object holding this widget's data (in the widget's shape)." }
+                }
+              }
+            ]
           }
         }
       }
@@ -251,10 +285,16 @@
             "type": "object",
             "required": ["kind", "cadence"],
             "additionalProperties": false,
+            "description": "KOW-1285: a cron trigger with a key is a schedule the platform creates, updates, pauses and removes itself, from the instance's config, when the config is saved and when the instance is started. In label and payload strings, ${/json/pointer} reads the instance config (RFC 6901) and ${instance.id} / ${instance.shortId} (its first 8 characters) the instance; a string that is only one config placeholder keeps the value's JSON type. A schedule whose label or payload names a config value that is not set is not created (and is removed if it was). A cron trigger without a key is informational, as before.",
             "properties": {
-              "kind":     { "const": "cron" },
-              "cadence":  { "type": "string", "description": "Cron expression, standard 5-field." },
-              "timezone": { "type": "string", "default": "UTC" }
+              "kind":        { "const": "cron" },
+              "key":         { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,39}$", "description": "Names the schedule within this manifest; makes the platform manage it." },
+              "cadence":     { "type": "string", "description": "Cron expression, standard 5-field. With cadenceFrom: the cadence used when that config value is not set or empty." },
+              "cadenceFrom": { "type": "string", "pattern": "^(/[^/]*)+$", "description": "JSON pointer to the instance-config value holding the cron expression. JSON null there turns the schedule off." },
+              "timezone":    { "type": "string", "default": "UTC" },
+              "label":       { "type": "string", "maxLength": 200, "description": "Schedule label shown on the Triggers tab (template). Default: the key." },
+              "payload":     { "type": "object", "description": "Invocation payload each run receives (template)." },
+              "pausedWhen":  { "type": "string", "pattern": "^(/[^/]*)+$", "description": "JSON pointer to an instance-config boolean; true keeps the schedule paused." }
             }
           },
           {
