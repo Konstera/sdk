@@ -4200,33 +4200,860 @@
       "key": "work_items.comment",
       "display_name": "Comment on work item",
       "category": "work_items",
-      "description": "Add a comment to a work item. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "description": "ADR-069 contract: add an internal comment (visibility internal) to a work item. Trackers without private comments (Azure DevOps, GitHub), and Jira without a visibility role or group in the connection, post nothing and return {error: visibility_unsupported}. A key not in the tracker's form returns {error: invalid_key}.",
       "effect": "write",
       "fanout": false,
-      "traits": [
-        "passthrough"
-      ],
+      "traits": [],
       "cache_ttl_seconds": null,
       "arg_schema": {
-        "type": "object"
+        "type": "object",
+        "required": [
+          "key",
+          "body",
+          "visibility"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The tracker's own display key: Loop LOW-1002, Jira PROJ-123, Azure DevOps AB#123, GitHub #123 (repository from the connection)"
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Markdown"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "internal"
+            ],
+            "description": "Only internal in v1"
+          }
+        }
       },
-      "response_schema": {}
+      "response_schema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "visibility"
+            ],
+            "properties": {
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1,
+                "description": "Null when the tracker returns no comment id (Loop today)"
+              },
+              "visibility": {
+                "type": "string",
+                "enum": [
+                  "internal"
+                ]
+              }
+            }
+          },
+          {
+            "$ref": "#/$defs/error"
+          }
+        ],
+        "$defs": {
+          "error": {
+            "type": "object",
+            "required": [
+              "error",
+              "message"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "visibility_unsupported",
+                  "invalid_key"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "work_items.progress",
+      "display_name": "Log work item progress",
+      "category": "work_items",
+      "description": "ADR-069 contract (optional capability): log one coding iteration (run_id + attempt) on a work item, where only the team sees it, never clients or the public. Upsert by (key, run_id, attempt): on an update, fields left out keep their value. Only a tracker with a team-only place declares it (Loop; Azure DevOps, GitHub and Jira Cloud do not), so a caller that finds it unbound writes nothing. A key not in the tracker's form returns {error: invalid_key}.",
+      "effect": "write",
+      "fanout": false,
+      "traits": [],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "run_id",
+          "attempt",
+          "status"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The tracker's own display key: Loop LOW-1002, Jira PROJ-123, Azure DevOps AB#123, GitHub #123 (repository from the connection)"
+          },
+          "run_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "The caller's run id (e.g. the Konstera run id). With attempt, identifies the iteration"
+          },
+          "attempt": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Attempt number within the run: 1, 2, ... (a rework round is the next attempt)"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "succeeded",
+              "failed",
+              "no_changes",
+              "timed_out",
+              "cancelled"
+            ],
+            "description": "Where the attempt stands: running when it starts, then the outcome"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the attempt started"
+          },
+          "finished_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the attempt finished"
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 4000,
+            "description": "What the attempt did, or why it failed (markdown)"
+          },
+          "rework_note": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "What this attempt was asked to change (the rework note it was dispatched with)"
+          },
+          "branch": {
+            "type": "string",
+            "maxLength": 200,
+            "description": "The branch it worked on"
+          },
+          "commit_sha": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{7,64}$",
+            "description": "The commit it produced (7-64 hex characters)"
+          },
+          "pr_url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 1000,
+            "description": "The pull request it opened or updated (http/https)"
+          },
+          "review_url": {
+            "type": "string",
+            "format": "uri",
+            "maxLength": 1000,
+            "description": "The caller's review page for this run (http/https)"
+          },
+          "turns": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Agent turns this attempt took"
+          },
+          "cost_usd": {
+            "type": "number",
+            "minimum": 0,
+            "description": "What this attempt cost, in US dollars"
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "The model it ran on"
+          }
+        }
+      },
+      "response_schema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "logged"
+            ],
+            "properties": {
+              "logged": {
+                "type": "boolean",
+                "const": true
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Web link to the work item's progress log, when the tracker returns one"
+              }
+            }
+          },
+          {
+            "$ref": "#/$defs/error"
+          }
+        ],
+        "$defs": {
+          "error": {
+            "type": "object",
+            "required": [
+              "error",
+              "message"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_key"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "work_items.progress.list",
+      "display_name": "List work item progress",
+      "category": "work_items",
+      "description": "ADR-069 contract (optional capability, amendment §6): the coding iterations logged on a work item with work_items.progress (team-only), in the tracker's order. Declared only where work_items.progress is (Loop; not Azure DevOps, GitHub or Jira Cloud). A key not in the tracker's form returns {error: invalid_key}.",
+      "effect": "read",
+      "fanout": false,
+      "traits": [],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The tracker's own display key: Loop LOW-1002, Jira PROJ-123, Azure DevOps AB#123, GitHub #123 (repository from the connection)"
+          }
+        }
+      },
+      "response_schema": {
+        "$defs": {
+          "error": {
+            "type": "object",
+            "required": [
+              "error",
+              "message"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_key"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          },
+          "entry": {
+            "type": "object",
+            "required": [
+              "run_id",
+              "attempt",
+              "status"
+            ],
+            "properties": {
+              "run_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "attempt": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "running",
+                  "succeeded",
+                  "failed",
+                  "no_changes",
+                  "timed_out",
+                  "cancelled"
+                ]
+              },
+              "started_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              },
+              "finished_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            }
+          }
+        },
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "entries"
+            ],
+            "properties": {
+              "entries": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/entry"
+                }
+              }
+            }
+          },
+          {
+            "$ref": "#/$defs/error"
+          }
+        ]
+      }
+    },
+    {
+      "key": "work_items.ai_status.list",
+      "display_name": "List work items by AI Status",
+      "category": "work_items",
+      "description": "ADR-069 contract (optional capability, §7): the work items of the connection's workspace or project whose AI Status field has the given value (default ready), ordered priority 1 first, no priority last, then oldest first. limit 1-100, default 50. Each item carries its key, title, priority (1 urgent to 4 low, or null), assignee (or null), AI Status, url and updated_at.",
+      "effect": "read",
+      "fanout": false,
+      "traits": [],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "working",
+              "needs_info",
+              "in_review",
+              "done",
+              "failed",
+              "rework",
+              "rejected"
+            ],
+            "default": "ready",
+            "description": "One AI Status value"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          }
+        }
+      },
+      "response_schema": {
+        "$defs": {
+          "assignee": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "email"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "email": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "item": {
+            "type": "object",
+            "required": [
+              "key",
+              "title",
+              "priority",
+              "assignee",
+              "ai_status",
+              "url",
+              "updated_at"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The tracker's own display key: Loop LOW-1002, Jira PROJ-123, Azure DevOps AB#123, GitHub #123 (repository from the connection)"
+              },
+              "title": {
+                "type": "string"
+              },
+              "priority": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 4
+              },
+              "assignee": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/assignee"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ai_status": {
+                "type": "string",
+                "enum": [
+                  "ready",
+                  "working",
+                  "needs_info",
+                  "in_review",
+                  "done",
+                  "failed",
+                  "rework",
+                  "rejected"
+                ]
+              },
+              "url": {
+                "type": "string"
+              },
+              "updated_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/item"
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "work_items.ai_status.set",
+      "display_name": "Set a work item's AI Status",
+      "category": "work_items",
+      "description": "ADR-069 contract (optional capability, §7): set the AI Status field of a work item to one of the eight values, or to \"\" (empty). expect, when given, is the value the field must have now (\"\" = empty); the tracker applies the check and the change atomically. A mismatch is returned as data, {error: conflict, current}, and nothing is changed. A tracker that cannot apply expect atomically still sets the value and returns atomic: false. note (up to 500 characters) is kept where the tracker logs field history. A key not in the tracker's form, or in another workspace than the connection's, returns {error: invalid_key}. A write: never auto-bound.",
+      "effect": "write",
+      "fanout": false,
+      "traits": [],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "to"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The tracker's own display key: Loop LOW-1002, Jira PROJ-123, Azure DevOps AB#123, GitHub #123 (repository from the connection)"
+          },
+          "to": {
+            "type": "string",
+            "enum": [
+              "",
+              "ready",
+              "working",
+              "needs_info",
+              "in_review",
+              "done",
+              "failed",
+              "rework",
+              "rejected"
+            ]
+          },
+          "expect": {
+            "type": "string",
+            "enum": [
+              "",
+              "ready",
+              "working",
+              "needs_info",
+              "in_review",
+              "done",
+              "failed",
+              "rework",
+              "rejected"
+            ],
+            "description": "The value the field must have now; \"\" = empty. Applied atomically by the tracker"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      },
+      "response_schema": {
+        "$defs": {
+          "conflict": {
+            "type": "object",
+            "required": [
+              "error",
+              "current"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "const": "conflict"
+              },
+              "current": {
+                "type": "string",
+                "enum": [
+                  "",
+                  "ready",
+                  "working",
+                  "needs_info",
+                  "in_review",
+                  "done",
+                  "failed",
+                  "rework",
+                  "rejected"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          },
+          "error": {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_key"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "key",
+              "ai_status"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The tracker's own display key: Loop LOW-1002, Jira PROJ-123, Azure DevOps AB#123, GitHub #123 (repository from the connection)"
+              },
+              "ai_status": {
+                "type": "string",
+                "enum": [
+                  "",
+                  "ready",
+                  "working",
+                  "needs_info",
+                  "in_review",
+                  "done",
+                  "failed",
+                  "rework",
+                  "rejected"
+                ]
+              },
+              "atomic": {
+                "type": "boolean",
+                "description": "false when the tracker could not apply expect atomically; absent = atomic"
+              }
+            }
+          },
+          {
+            "$ref": "#/$defs/conflict"
+          },
+          {
+            "$ref": "#/$defs/error"
+          }
+        ]
+      }
+    },
+    {
+      "key": "work_items.repos.list",
+      "display_name": "List a work item's repositories",
+      "category": "work_items",
+      "description": "ADR-069 contract (optional capability, §7): the code repositories linked to the work item's project, or to its product when it has no project, for every provider (Azure DevOps, GitHub, GitLab, Bitbucket, other). Each repository carries name, provider, url, clone_url, default_branch (or null), external_id and external_project (or null). A key not in the tracker's form, or in another workspace than the connection's, returns {error: invalid_key}.",
+      "effect": "read",
+      "fanout": false,
+      "traits": [],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The tracker's own display key: Loop LOW-1002, Jira PROJ-123, Azure DevOps AB#123, GitHub #123 (repository from the connection)"
+          }
+        }
+      },
+      "response_schema": {
+        "$defs": {
+          "error": {
+            "type": "object",
+            "required": [
+              "error"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_key"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          },
+          "repo": {
+            "type": "object",
+            "required": [
+              "name",
+              "provider",
+              "url",
+              "clone_url",
+              "default_branch",
+              "external_id"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "azure_devops",
+                  "github",
+                  "gitlab",
+                  "bitbucket",
+                  "other"
+                ]
+              },
+              "url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "clone_url": {
+                "type": "string",
+                "format": "uri"
+              },
+              "default_branch": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "external_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "external_project": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        },
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "repos"
+            ],
+            "properties": {
+              "repos": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/repo"
+                }
+              }
+            }
+          },
+          {
+            "$ref": "#/$defs/error"
+          }
+        ]
+      }
     },
     {
       "key": "work_items.comments.list",
       "display_name": "List work item comments",
       "category": "work_items",
-      "description": "Comments on a work item. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "description": "ADR-069 contract: the comments on a work item, oldest first. A key not in the tracker's form returns {error: invalid_key}.",
       "effect": "read",
       "fanout": false,
-      "traits": [
-        "passthrough"
-      ],
+      "traits": [],
       "cache_ttl_seconds": null,
       "arg_schema": {
-        "type": "object"
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The tracker's own display key: Loop LOW-1002, Jira PROJ-123, Azure DevOps AB#123, GitHub #123 (repository from the connection)"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          }
+        }
       },
-      "response_schema": {}
+      "response_schema": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "comments"
+            ],
+            "properties": {
+              "comments": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/comment"
+                }
+              }
+            }
+          },
+          {
+            "$ref": "#/$defs/error"
+          }
+        ],
+        "$defs": {
+          "comment": {
+            "type": "object",
+            "required": [
+              "id",
+              "author",
+              "body",
+              "internal",
+              "created_at"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "author": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "body": {
+                "type": "string",
+                "description": "Plain text or markdown"
+              },
+              "internal": {
+                "type": "boolean",
+                "description": "True when only the team can see it (Loop internal, Jira restricted)"
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          },
+          "error": {
+            "type": "object",
+            "required": [
+              "error",
+              "message"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_key"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "key": "work_items.decisions.list",
@@ -4248,17 +5075,198 @@
       "key": "work_items.get",
       "display_name": "Get work item",
       "category": "work_items",
-      "description": "One work item by its number or key. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "description": "ADR-069 contract: one work item by its tracker key (Loop LOW-1002, Jira PROJ-123, Azure DevOps AB#123, GitHub #123), with its description. A key not in the tracker's form returns {error: invalid_key}.",
       "effect": "read",
       "fanout": false,
-      "traits": [
-        "passthrough"
-      ],
+      "traits": [],
       "cache_ttl_seconds": null,
       "arg_schema": {
-        "type": "object"
+        "type": "object",
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The tracker's own display key: Loop LOW-1002, Jira PROJ-123, Azure DevOps AB#123, GitHub #123 (repository from the connection)"
+          }
+        }
       },
-      "response_schema": {}
+      "response_schema": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/workItem"
+          },
+          {
+            "$ref": "#/$defs/error"
+          }
+        ],
+        "$defs": {
+          "workItem": {
+            "type": "object",
+            "required": [
+              "key",
+              "title",
+              "description",
+              "type",
+              "state",
+              "labels",
+              "url",
+              "provider"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The tracker's own display key: Loop LOW-1002, Jira PROJ-123, Azure DevOps AB#123, GitHub #123 (repository from the connection)"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string",
+                "description": "Plain text or markdown (providers convert HTML or ADF)"
+              },
+              "type": {
+                "type": "string",
+                "description": "Provider work item type, e.g. Bug, User Story, Task, Issue"
+              },
+              "state": {
+                "type": "string",
+                "description": "Provider state name, e.g. Active, Done, open, closed"
+              },
+              "labels": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Labels (Loop, GitHub, Jira) or tags (Azure DevOps System.Tags)"
+              },
+              "url": {
+                "type": "string",
+                "description": "Web link to the work item"
+              },
+              "updated_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "Null when the tracker has no update time (Loop today); the agent does not need it"
+              },
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "loop",
+                  "azure_devops",
+                  "github",
+                  "jira"
+                ]
+              },
+              "priority": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 4,
+                "description": "1 = highest ... 4 = lowest, mapped per connector (ADO Microsoft.VSTS.Common.Priority; GitHub priority_labels; Jira priority names; Loop priority). Null when none; null sorts after 4"
+              }
+            }
+          },
+          "error": {
+            "type": "object",
+            "required": [
+              "error",
+              "message"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_key"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "work_items.labels.ensure",
+      "display_name": "Set up work item labels",
+      "category": "work_items",
+      "description": "ADR-069 contract (optional capability, amendment §6): make sure the named labels exist in the tracker the connection points at, creating only what is missing; never renames or deletes. Idempotent. Per name: exists, created, on_first_use (the tracker makes a label when it is first put on an item: Azure DevOps tags, Jira labels; nothing is called) or refused (the tracker or the connection's rights do not allow creating it). A write: never auto-bound.",
+      "effect": "write",
+      "fanout": false,
+      "traits": [],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "names"
+        ],
+        "properties": {
+          "names": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "description": "Label names to make sure exist"
+          }
+        }
+      },
+      "response_schema": {
+        "$defs": {
+          "entry": {
+            "type": "object",
+            "required": [
+              "name",
+              "status"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "exists",
+                  "created",
+                  "on_first_use",
+                  "refused"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "description": "Short reason (refused, on_first_use); never secrets"
+              }
+            }
+          }
+        },
+        "type": "object",
+        "required": [
+          "labels"
+        ],
+        "properties": {
+          "labels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/entry"
+            }
+          }
+        }
+      }
     },
     {
       "key": "work_items.labels.list",
@@ -4280,33 +5288,235 @@
       "key": "work_items.labels.update",
       "display_name": "Change work item labels",
       "category": "work_items",
-      "description": "Add or remove labels on a work item. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "description": "ADR-069 contract (optional capability, amendment §6): remove, then add, labels on a work item by name (Azure DevOps: tags). Names compare case-insensitively and the call is idempotent: a label already there is not added again, an absent one is not removed, and nothing is written when nothing changes. Returns the item's resulting labels. A name the tracker does not accept (Azure DevOps ';' or ',', GitHub over 50 characters, Jira whitespace, Loop a missing label the caller may not create) returns {error: label_unknown} and changes nothing. A key not in the tracker's form returns {error: invalid_key}. A write: never auto-bound.",
       "effect": "write",
       "fanout": false,
-      "traits": [
-        "passthrough"
-      ],
+      "traits": [],
       "cache_ttl_seconds": null,
       "arg_schema": {
-        "type": "object"
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The tracker's own display key: Loop LOW-1002, Jira PROJ-123, Azure DevOps AB#123, GitHub #123 (repository from the connection)"
+          },
+          "add": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": "Labels to add (after the removals). A missing label is created where the tracker allows it."
+          },
+          "remove": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": "Labels to remove; one the item does not have is ignored."
+          }
+        }
       },
-      "response_schema": {}
+      "response_schema": {
+        "$defs": {
+          "error": {
+            "type": "object",
+            "required": [
+              "error",
+              "message"
+            ],
+            "properties": {
+              "error": {
+                "type": "string",
+                "enum": [
+                  "invalid_key",
+                  "label_unknown"
+                ]
+              },
+              "message": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "key",
+              "labels"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The tracker's own display key: Loop LOW-1002, Jira PROJ-123, Azure DevOps AB#123, GitHub #123 (repository from the connection)"
+              },
+              "labels": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The item's labels after the change"
+              }
+            }
+          },
+          {
+            "$ref": "#/$defs/error"
+          }
+        ]
+      }
     },
     {
       "key": "work_items.list",
       "display_name": "List work items",
       "category": "work_items",
-      "description": "List a workspace's work items. Passthrough: shape defined by the bound endpoint (Loop MCP).",
+      "description": "ADR-069 contract: work items of the tracker the connection points at (Loop, Azure DevOps Boards, GitHub Issues, Jira Cloud), newest update first. The workspace, project or repository comes from the connection, never from the arguments. Filters: label (Azure DevOps: tag), states and types (provider names), priorities (1-4), updated_since. Each item may carry priority 1 (highest) to 4, or null.",
       "effect": "read",
       "fanout": false,
-      "traits": [
-        "passthrough"
-      ],
+      "traits": [],
       "cache_ttl_seconds": null,
       "arg_schema": {
-        "type": "object"
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Only items with this label (Azure DevOps: tag)"
+          },
+          "states": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Provider state names; default: every state"
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Provider work item types; default: every type"
+          },
+          "updated_since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Only items updated at or after this time"
+          },
+          "priorities": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4
+            },
+            "description": "Only items with one of these priorities (1-4); items without a priority are left out"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          }
+        }
       },
-      "response_schema": {}
+      "response_schema": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/workItem"
+            }
+          }
+        },
+        "$defs": {
+          "workItem": {
+            "type": "object",
+            "required": [
+              "key",
+              "title",
+              "type",
+              "state",
+              "labels",
+              "url",
+              "provider"
+            ],
+            "properties": {
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The tracker's own display key: Loop LOW-1002, Jira PROJ-123, Azure DevOps AB#123, GitHub #123 (repository from the connection)"
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string",
+                "description": "Plain text or markdown (providers convert HTML or ADF)"
+              },
+              "type": {
+                "type": "string",
+                "description": "Provider work item type, e.g. Bug, User Story, Task, Issue"
+              },
+              "state": {
+                "type": "string",
+                "description": "Provider state name, e.g. Active, Done, open, closed"
+              },
+              "labels": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Labels (Loop, GitHub, Jira) or tags (Azure DevOps System.Tags)"
+              },
+              "url": {
+                "type": "string",
+                "description": "Web link to the work item"
+              },
+              "updated_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "Null when the tracker has no update time (Loop today); the agent does not need it"
+              },
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "loop",
+                  "azure_devops",
+                  "github",
+                  "jira"
+                ]
+              },
+              "priority": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 4,
+                "description": "1 = highest ... 4 = lowest, mapped per connector (ADO Microsoft.VSTS.Common.Priority; GitHub priority_labels; Jira priority names; Loop priority). Null when none; null sorts after 4"
+              }
+            }
+          }
+        }
+      }
     },
     {
       "key": "work_items.members.list",
@@ -4371,6 +5581,302 @@
         "type": "object"
       },
       "response_schema": {}
+    },
+    {
+      "key": "bi.reports.list",
+      "display_name": "List BI reports",
+      "category": "bi",
+      "description": "Lists the reports in the connected BI workspace (at most 200), filtered by the connection's report allowlist: id, name, type (PowerBIReport or PaginatedReport), the semantic model behind it and a link. Use bi.reports.export to download one. Implementers: Power BI.",
+      "effect": "read",
+      "fanout": false,
+      "traits": [
+        "read_only"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "response_schema": {
+        "type": "array",
+        "maxItems": 200,
+        "items": {
+          "type": "object",
+          "required": [
+            "id",
+            "name",
+            "reportType"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "reportType": {
+              "type": "string",
+              "description": "PowerBIReport (interactive) or PaginatedReport"
+            },
+            "datasetId": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "webUrl": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "bi.reports.export",
+      "display_name": "Export a BI report",
+      "category": "bi",
+      "description": "Downloads one report from the connected BI workspace as a file. Power BI reports export to PDF (default), PPTX or PNG, optionally only some pages and with a report-level filter; paginated reports export to PDF, XLSX, DOCX, CSV, XML, MHTML, ACCESSIBLEPDF or PNG with parameter values. The export runs asynchronously: the call waits up to the connection's export_wait_seconds, and when the export is still running it returns status running with an exportId; call again with that exportId to keep waiting instead of starting a new export. On success the file comes back as contentBase64 (at most the connection's max_file_bytes). Needs the workspace on a Premium, Embedded or Fabric capacity. Implementers: Power BI.",
+      "effect": "read",
+      "fanout": false,
+      "traits": [
+        "read_only"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object",
+        "required": [
+          "report"
+        ],
+        "properties": {
+          "report": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Report id or exact name (any case), from bi.reports.list"
+          },
+          "format": {
+            "type": "string",
+            "default": "PDF",
+            "enum": [
+              "PDF",
+              "PPTX",
+              "PNG",
+              "XLSX",
+              "DOCX",
+              "CSV",
+              "XML",
+              "MHTML",
+              "ACCESSIBLEPDF"
+            ],
+            "description": "Power BI reports: PDF, PPTX, PNG. Paginated reports: PDF, XLSX, DOCX, CSV, XML, MHTML, ACCESSIBLEPDF, PNG."
+          },
+          "pages": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string"
+            },
+            "description": "Power BI reports only: page display names (or internal names) to export; default all pages"
+          },
+          "filter": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Power BI reports only: report-level filter, e.g. Store/Territory eq 'NC' or Sales/Year in (2025, 2026)"
+          },
+          "parameters": {
+            "type": "object",
+            "description": "Paginated reports only: parameter values by name; an array gives a multi-value parameter"
+          },
+          "exportId": {
+            "type": "string",
+            "description": "Resume waiting for an export that a previous call returned as running"
+          }
+        }
+      },
+      "response_schema": {
+        "type": "object",
+        "required": [
+          "status",
+          "exportId",
+          "reportId",
+          "reportName",
+          "format"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "succeeded",
+              "running",
+              "failed"
+            ]
+          },
+          "exportId": {
+            "type": "string"
+          },
+          "reportId": {
+            "type": "string"
+          },
+          "reportName": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "percentComplete": {
+            "type": "integer"
+          },
+          "fileName": {
+            "type": "string",
+            "description": "Set when status is succeeded"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "description": "File size in bytes"
+          },
+          "contentBase64": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "description": "The exported file; set when status is succeeded"
+          },
+          "error": {
+            "type": "string",
+            "description": "Set when status is failed"
+          }
+        }
+      }
+    },
+    {
+      "key": "bi.datasets.list",
+      "display_name": "List BI semantic models",
+      "category": "bi",
+      "description": "Lists the semantic models (datasets) in the connected BI workspace (at most 200), filtered by the connection's dataset allowlist. Use bi.query to read data from one. Implementers: Power BI.",
+      "effect": "read",
+      "fanout": false,
+      "traits": [
+        "read_only"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object",
+        "properties": {}
+      },
+      "response_schema": {
+        "type": "array",
+        "maxItems": 200,
+        "items": {
+          "type": "object",
+          "required": [
+            "id",
+            "name"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "isRefreshable": {
+              "type": "boolean"
+            },
+            "configuredBy": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "createdDate": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "webUrl": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "key": "bi.query",
+      "display_name": "Query a BI semantic model (DAX)",
+      "category": "bi",
+      "description": "Runs one read-only DAX query (EVALUATE …) against a semantic model in the connected BI workspace and returns the rows. Bounded: max_rows (default 1000, at most 5000), 256 KB, cells cut at 8000 characters. Needs Build permission on the model and the Execute Queries API enabled by the tenant admin. Implementers: Power BI.",
+      "effect": "read",
+      "fanout": false,
+      "traits": [
+        "read_only"
+      ],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object",
+        "required": [
+          "dataset",
+          "query"
+        ],
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Semantic model id or exact name (any case), from bi.datasets.list"
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 16000,
+            "description": "DAX query starting with EVALUATE (or DEFINE … EVALUATE), e.g. EVALUATE SUMMARIZECOLUMNS('Date'[Month], \"Sales\", [Total Sales])"
+          }
+        }
+      },
+      "response_schema": {
+        "type": "object",
+        "required": [
+          "columns",
+          "rows",
+          "rowCount",
+          "truncated"
+        ],
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "As Power BI names it, e.g. Sales[Region] or [Total Sales]"
+                },
+                "type": {
+                  "type": "string",
+                  "description": "string, number, boolean, json or null (inferred from the values)"
+                }
+              }
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array"
+            }
+          },
+          "rowCount": {
+            "type": "integer"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when rows were cut at max_rows or 256 KB, or a cell was cut at 8000 characters"
+          }
+        }
+      }
     }
   ]
 }
