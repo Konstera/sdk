@@ -16,18 +16,45 @@ export interface KernelCallResult {
   readonly content: Array<{ type: string; text?: string }>;
 }
 
+/** Env var the kernel sets to this instance's kernel token (ADR-039 D5). */
+export const KERNEL_TOKEN_ENV = "KONSTERA_KERNEL_TOKEN";
+
+/**
+ * Headers that prove which agent instance is calling the kernel (ADR-039 D5):
+ * `Authorization: Bearer <token>`, or none without a token (older kernels,
+ * direct-run mode), in which case calls behave as before.
+ */
+export function kernelAuthHeaders(token: string | undefined): Record<string, string> {
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export class KernelMcpClient {
   private readonly url: string | undefined;
+  readonly #token: string | undefined;
+  private readonly fetchImpl: typeof fetch | undefined;
   private client: Client | undefined;
   private connecting: Promise<void> | undefined;
 
-  constructor(url: string | undefined) {
+  /**
+   * @param url Kernel MCP URL (`KONSTERA_KERNEL_MCP_URL`); undefined = direct-run mode.
+   * @param token This instance's kernel token, sent as a Bearer token on every
+   *   kernel call; undefined reads `KONSTERA_KERNEL_TOKEN`. Never logged.
+   * @param fetchImpl Optional fetch override (tests).
+   */
+  constructor(url: string | undefined, token?: string, fetchImpl?: typeof fetch) {
     this.url = url;
+    this.#token = token ?? process.env[KERNEL_TOKEN_ENV];
+    this.fetchImpl = fetchImpl;
   }
 
   /** True when the kernel URL is set (i.e. not direct-run mode). */
   get enabled(): boolean {
     return !!this.url;
+  }
+
+  /** True when kernel calls carry a kernel token (the value itself is never exposed). */
+  get hasToken(): boolean {
+    return !!this.#token;
   }
 
   /**
@@ -96,7 +123,10 @@ export class KernelMcpClient {
 
   private async connect(): Promise<void> {
     if (!this.url) return;
-    const transport = new StreamableHTTPClientTransport(new URL(this.url));
+    const transport = new StreamableHTTPClientTransport(new URL(this.url), {
+      requestInit: { headers: kernelAuthHeaders(this.#token) },
+      ...(this.fetchImpl ? { fetch: this.fetchImpl } : {}),
+    });
     const client = new Client(
       { name: "konstera-sdk-typescript", version: "0.1.0" },
       { capabilities: {} },

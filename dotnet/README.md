@@ -26,8 +26,9 @@ public sealed class HelloAgent : Agent
 
 That's it. `AgentRuntime.Run` reads `KONSTERA_KERNEL_MCP_URL` and the
 `KONSTERA_AGENT_*` env vars the kernel injects at container-create time,
-opens an MCP session back to the kernel, and hosts your agent as an HTTP
-server exposing `/health`, `/describe`, and `/invoke`.
+opens an MCP session back to the kernel (sending the instance's kernel token,
+`KONSTERA_KERNEL_TOKEN`, as `Authorization: Bearer` when the kernel set one),
+and hosts your agent as an HTTP server exposing `/health`, `/describe`, and `/invoke`.
 
 ## Kernel services
 

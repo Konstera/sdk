@@ -16,18 +16,45 @@ namespace Konstera.Sdk.Internal;
 /// </summary>
 public sealed class KernelMcpClient : IAsyncDisposable
 {
+    /// <summary>Env var the kernel sets to this instance's kernel token (ADR-039 D5).</summary>
+    public const string KernelTokenEnvVar = "KONSTERA_KERNEL_TOKEN";
+
     private readonly string? _url;
+    private readonly string? _token;
+    private readonly HttpMessageHandler? _handler;
     private readonly ILogger _log;
     private McpClient? _client;
     private readonly SemaphoreSlim _connectLock = new(1, 1);
 
-    public KernelMcpClient(string? url, ILogger? logger = null)
+    /// <param name="url">Kernel MCP URL (<c>KONSTERA_KERNEL_MCP_URL</c>); null = direct-run mode.</param>
+    /// <param name="logger">Optional logger.</param>
+    /// <param name="token">This instance's kernel token, sent as a Bearer token on every
+    /// kernel call; null reads <c>KONSTERA_KERNEL_TOKEN</c>. Never logged.</param>
+    public KernelMcpClient(string? url, ILogger? logger = null, string? token = null)
+        : this(url, logger, token, handler: null) { }
+
+    internal KernelMcpClient(string? url, ILogger? logger, string? token, HttpMessageHandler? handler)
     {
         _url = url;
         _log = logger ?? NullLogger.Instance;
+        _token = token ?? Environment.GetEnvironmentVariable(KernelTokenEnvVar);
+        _handler = handler;
     }
 
     public bool Enabled => !string.IsNullOrWhiteSpace(_url);
+
+    /// <summary>True when kernel calls carry a kernel token (the value itself is never exposed).</summary>
+    public bool HasToken => !string.IsNullOrWhiteSpace(_token);
+
+    /// <summary>
+    /// Headers that prove which agent instance is calling the kernel (ADR-039 D5):
+    /// <c>Authorization: Bearer &lt;token&gt;</c>, or none without a token (older
+    /// kernels, direct-run mode), in which case calls behave as before.
+    /// </summary>
+    public static IDictionary<string, string> KernelAuthHeaders(string? token) =>
+        string.IsNullOrWhiteSpace(token)
+            ? new Dictionary<string, string>()
+            : new Dictionary<string, string> { ["Authorization"] = $"Bearer {token}" };
 
     /// <summary>
     /// Fire-and-forget tool call. Logs on failure but does NOT rethrow —
@@ -98,13 +125,17 @@ public sealed class KernelMcpClient : IAsyncDisposable
         try
         {
             if (_client is not null) return _client;
-            var transport = new HttpClientTransport(new HttpClientTransportOptions
+            var options = new HttpClientTransportOptions
             {
                 Endpoint = new Uri(_url!),
                 Name = "konstera-sdk-dotnet",
-            });
+                AdditionalHeaders = KernelAuthHeaders(_token),
+            };
+            var transport = _handler is null
+                ? new HttpClientTransport(options)
+                : new HttpClientTransport(options, new HttpClient(_handler, disposeHandler: false), ownsHttpClient: true);
             _client = await McpClient.CreateAsync(transport, cancellationToken: ct);
-            _log.LogInformation("Connected to Konstera kernel MCP at {Url}", _url);
+            _log.LogInformation("Connected to Konstera kernel MCP at {Url} (kernel token: {Token})", _url, HasToken ? "set" : "not set");
             return _client;
         }
         finally

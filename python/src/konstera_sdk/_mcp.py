@@ -7,12 +7,30 @@ kernel MCP URL is unset (direct-run / local-dev mode).
 from __future__ import annotations
 
 import logging
+import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
+from mcp.shared._httpx_utils import create_mcp_http_client
 
 logger = logging.getLogger("konstera_sdk.mcp")
+
+#: Env var the kernel sets to this instance's kernel token (ADR-039 D5).
+KERNEL_TOKEN_ENV = "KONSTERA_KERNEL_TOKEN"
+
+
+def kernel_auth_headers(token: str | None) -> dict[str, str]:
+    """Headers that prove which agent instance is calling the kernel.
+
+    The kernel issues each agent container its own token (env
+    ``KONSTERA_KERNEL_TOKEN``) and binds every ``/mcp/kernel`` call that
+    carries it to that instance. Without a token (older kernels, direct-run
+    mode) no header is sent and the call behaves as before.
+    """
+    return {"Authorization": f"Bearer {token}"} if token else {}
 
 
 class KernelMcpClient:
@@ -24,12 +42,29 @@ class KernelMcpClient:
     a later optimisation once real workloads show it matters.
     """
 
-    def __init__(self, url: str | None):
+    def __init__(self, url: str | None, token: str | None = None):
+        """``token`` defaults to ``KONSTERA_KERNEL_TOKEN``. It is sent as a
+        Bearer token on every kernel call and never logged."""
         self._url = url
+        self._token = token if token is not None else os.getenv(KERNEL_TOKEN_ENV)
 
     @property
     def enabled(self) -> bool:
         return bool(self._url)
+
+    @property
+    def has_token(self) -> bool:
+        """True when calls carry a kernel token (the value itself is never exposed)."""
+        return bool(self._token)
+
+    @asynccontextmanager
+    async def _session(self) -> AsyncIterator[ClientSession]:
+        assert self._url
+        async with create_mcp_http_client(headers=kernel_auth_headers(self._token)) as http:
+            async with streamable_http_client(self._url, http_client=http) as (read, write):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    yield session
 
     async def call_tool(self, name: str, args: dict[str, Any]) -> None:
         """Fire-and-forget tool call. Logs but does not raise on failure —
@@ -38,10 +73,8 @@ class KernelMcpClient:
             logger.debug("MCP disabled; skipping %s(%s)", name, args)
             return
         try:
-            async with streamable_http_client(self._url) as (read, write):
-                async with ClientSession(read, write) as session:
-                    await session.initialize()
-                    await session.call_tool(name, args)
+            async with self._session() as session:
+                await session.call_tool(name, args)
         except Exception:
             logger.exception("MCP tool call failed: %s", name)
 
@@ -56,10 +89,8 @@ class KernelMcpClient:
                 f"This is expected in direct-run mode; the agent should guard "
                 f"against it or run inside an Konstera kernel."
             )
-        async with streamable_http_client(self._url) as (read, write):
-            async with ClientSession(read, write) as session:
-                await session.initialize()
-                result = await session.call_tool(name, args)
+        async with self._session() as session:
+            result = await session.call_tool(name, args)
         # Interpret (and possibly raise) only after the session has closed: an
         # exception raised inside these context managers is wrapped by anyio in
         # an ExceptionGroup ("unhandled errors in a TaskGroup"), hiding the

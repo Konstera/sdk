@@ -108,6 +108,8 @@ def run(agent: Agent, port: int = 8080) -> None:
     - `KONSTERA_TENANT_ID` — tenant UUID.
     - `KONSTERA_AGENT_ID` — the manifest-declared id (e.g. `io.konstera.hello`).
     - `KONSTERA_AGENT_VERSION` — the manifest-declared version.
+    - `KONSTERA_KERNEL_TOKEN` — this instance's kernel token, sent as a Bearer
+      token on every kernel MCP call (ADR-039 D5). Never logged.
     - `KONSTERA_LOG_LEVEL` — Python log level (default `INFO`).
 
     Serves three HTTP endpoints:
@@ -150,7 +152,8 @@ def run(agent: Agent, port: int = 8080) -> None:
     ctx = AgentContext.from_env(mcp)
 
     if mcp.enabled:
-        logger.info("Kernel MCP URL: %s", mcp_url)
+        logger.info("Kernel MCP URL: %s (kernel token: %s)", mcp_url,
+                    "set" if mcp.has_token else "not set")
     else:
         logger.warning(
             "KONSTERA_KERNEL_MCP_URL not set — kernel callbacks disabled (direct-run mode)."

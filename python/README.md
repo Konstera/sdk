@@ -34,6 +34,7 @@ if __name__ == "__main__":
 That's it — ~10 lines for a complete agent. `run()` handles:
 
 - Reading `KONSTERA_KERNEL_MCP_URL`, `KONSTERA_AGENT_INSTANCE_ID`, `KONSTERA_AGENT_ID`, `KONSTERA_AGENT_VERSION` from the environment (injected by the kernel's `ContainerAgentHost`)
+- Sending the instance's kernel token (`KONSTERA_KERNEL_TOKEN`, set by the kernel) as `Authorization: Bearer` on every kernel call, so the kernel can bind the call to this instance (ADR-039 D5)
 - Setting up the MCP client back to the kernel
 - Hosting `/health`, `/describe`, `/invoke` on port 8080
 - Routing invocations to your `handle()`

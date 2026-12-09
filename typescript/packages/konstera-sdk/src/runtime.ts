@@ -24,7 +24,8 @@ export interface RunOptions {
  * installs SIGTERM / SIGINT handlers so the process stays alive until stopped.
  *
  * Reads KONSTERA_KERNEL_MCP_URL + KONSTERA_AGENT_* env vars set by the kernel's
- * ContainerAgentHost at container-create time. Runs in direct-run mode (env unset)
+ * ContainerAgentHost at container-create time, and KONSTERA_KERNEL_TOKEN, which
+ * is sent as a Bearer token on every kernel call (ADR-039 D5; never logged). Runs in direct-run mode (env unset)
  * where kernel-callback services become no-ops.
  */
 export async function run(agent: Agent, options: RunOptions = {}): Promise<void> {
@@ -36,7 +37,9 @@ export async function run(agent: Agent, options: RunOptions = {}): Promise<void>
 
   if (mcp.enabled) {
     // eslint-disable-next-line no-console
-    console.log(`[konstera-sdk] Kernel MCP URL: ${mcpUrl}`);
+    console.log(
+      `[konstera-sdk] Kernel MCP URL: ${mcpUrl} (kernel token: ${mcp.hasToken ? "set" : "not set"})`,
+    );
   } else {
     // eslint-disable-next-line no-console
     console.warn(

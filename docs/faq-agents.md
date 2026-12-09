@@ -35,7 +35,7 @@ and returns:
 { "content": "…", "structured": { }, "toolCalls": [] }
 ```
 
-The platform sets these environment variables in the container; the SDK reads them: `KONSTERA_KERNEL_MCP_URL`, `KONSTERA_TENANT_ID`, `KONSTERA_AGENT_INSTANCE_ID`, `KONSTERA_AGENT_ID`, `KONSTERA_AGENT_VERSION`.
+The platform sets these environment variables in the container; the SDK reads them: `KONSTERA_KERNEL_MCP_URL`, `KONSTERA_TENANT_ID`, `KONSTERA_AGENT_INSTANCE_ID`, `KONSTERA_AGENT_ID`, `KONSTERA_AGENT_VERSION`, and `KONSTERA_KERNEL_TOKEN` (the instance's kernel token, which the SDK sends as `Authorization: Bearer` on every kernel call; never log it).
 
 ### How does my agent call an LLM?
 
