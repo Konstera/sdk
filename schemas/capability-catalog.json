@@ -1653,6 +1653,70 @@
       }
     },
     {
+      "key": "files.put",
+      "display_name": "Upload file",
+      "category": "files",
+      "description": "Upload one new file to the connection's upload folder, e.g. a report the agent produced. Never overwrites: an existing name is refused, or with ifExists rename the file gets a number (Report (2).xlsx). Never creates folders; off unless the connection allows uploads. Changes the external system, so it is blocked in eval mode. Implementers: SFTP.",
+      "effect": "write",
+      "fanout": false,
+      "traits": [],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object",
+        "required": [
+          "path",
+          "contentBase64"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "File name, or a path inside the upload folder whose folders already exist, e.g. Sales 2026-12-09.xlsx or 2026/12/Sales.xlsx"
+          },
+          "contentBase64": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "description": "The file content, base64-encoded (at most the connection's max_file_bytes once decoded)"
+          },
+          "ifExists": {
+            "type": "string",
+            "enum": [
+              "fail",
+              "rename"
+            ],
+            "default": "fail",
+            "description": "When a file with that name exists: fail (default) or rename (add (2), (3), ...). Never overwrite."
+          }
+        }
+      },
+      "response_schema": {
+        "type": "object",
+        "required": [
+          "path",
+          "name",
+          "size",
+          "renamed"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Where the file was written, relative to the connection's root folder"
+          },
+          "name": {
+            "type": "string",
+            "description": "The file name used (differs from the one asked for when renamed)"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "renamed": {
+            "type": "boolean",
+            "description": "True when a number was added because the name was taken"
+          }
+        }
+      }
+    },
+    {
       "key": "files.search",
       "display_name": "Search files",
       "category": "files",
