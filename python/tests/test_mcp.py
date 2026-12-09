@@ -139,3 +139,83 @@ class TestToolResultText:
         result = SimpleNamespace(content=[], is_error=True)
         with pytest.raises(RuntimeError, match="without an error message"):
             tool_result_text("mystery_tool", result)
+
+
+class TestKernelToken:
+    """ADR-039 D5: the kernel gives each agent container its own token
+    (KONSTERA_KERNEL_TOKEN); the SDK sends it as a Bearer token on every
+    kernel MCP request so the kernel can bind the call to this instance."""
+
+    def test_auth_headers_with_token(self):
+        from konstera_sdk._mcp import kernel_auth_headers
+
+        assert kernel_auth_headers("tok") == {"Authorization": "Bearer tok"}
+
+    def test_auth_headers_without_token(self):
+        from konstera_sdk._mcp import kernel_auth_headers
+
+        assert kernel_auth_headers(None) == {}
+        assert kernel_auth_headers("") == {}
+
+    def test_token_defaults_to_env(self, monkeypatch):
+        monkeypatch.setenv("KONSTERA_KERNEL_TOKEN", "from-env")
+        assert KernelMcpClient("http://k/mcp/kernel").has_token is True
+
+    def test_no_token_when_env_unset(self, monkeypatch):
+        monkeypatch.delenv("KONSTERA_KERNEL_TOKEN", raising=False)
+        assert KernelMcpClient("http://k/mcp/kernel").has_token is False
+
+    def test_token_is_not_in_repr(self):
+        c = KernelMcpClient("http://k/mcp/kernel", token="s3cret-token")
+        assert "s3cret-token" not in repr(c)
+
+    @staticmethod
+    def _capture(monkeypatch, status: int = 401):
+        """Route the SDK's HTTP client through a mock transport that records
+        each request's Authorization header and answers `status`."""
+        import httpx2
+
+        import konstera_sdk._mcp as mod
+
+        seen: list[str | None] = []
+
+        def handler(request: httpx2.Request) -> httpx2.Response:
+            seen.append(request.headers.get("authorization"))
+            return httpx2.Response(status, json={"error": "invalid_token"})
+
+        def factory(headers=None, timeout=None, auth=None):
+            return httpx2.AsyncClient(headers=headers, transport=httpx2.MockTransport(handler))
+
+        monkeypatch.setattr(mod, "create_mcp_http_client", factory)
+        return seen
+
+    async def test_bearer_token_is_sent_on_kernel_calls(self, monkeypatch):
+        seen = self._capture(monkeypatch)
+        c = KernelMcpClient("http://kernel.test/mcp/kernel", token="tok-123")
+
+        with pytest.raises(ExceptionGroup):   # the 401 surfaces from the MCP task group
+            await c.call_tool_for_result("state_get", {"instanceId": "i", "key": "k"})
+
+        assert seen, "no request reached the transport"
+        assert all(h == "Bearer tok-123" for h in seen)
+
+    async def test_no_authorization_header_without_token(self, monkeypatch):
+        monkeypatch.delenv("KONSTERA_KERNEL_TOKEN", raising=False)
+        seen = self._capture(monkeypatch)
+        c = KernelMcpClient("http://kernel.test/mcp/kernel")
+
+        with pytest.raises(ExceptionGroup):   # the 401 surfaces from the MCP task group
+            await c.call_tool_for_result("state_get", {"instanceId": "i", "key": "k"})
+
+        assert seen
+        assert all(h is None for h in seen)
+
+    async def test_fire_and_forget_sends_token_and_never_logs_it(self, monkeypatch, caplog):
+        seen = self._capture(monkeypatch)
+        c = KernelMcpClient("http://kernel.test/mcp/kernel", token="tok-secret-456")
+
+        with caplog.at_level(logging.DEBUG):
+            await c.call_tool("log_info", {"message": "hi"})   # must not raise
+
+        assert seen and all(h == "Bearer tok-secret-456" for h in seen)
+        assert "tok-secret-456" not in caplog.text
