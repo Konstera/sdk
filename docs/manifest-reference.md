@@ -4,7 +4,7 @@ The manifest is a JSON file that describes your agent to the platform. You uploa
 
 Rules that apply everywhere:
 
-- Field names are case-sensitive. Most are camelCase; `review_context_panels` is snake_case.
+- Field names are case-sensitive. Most are camelCase; `review_context_panels` and `review_context_display` are snake_case.
 - Unknown fields are rejected (`additionalProperties: false`) at the top level and inside most sections.
 - Required at the top level: `manifestVersion`, `id`, `name`, `version`, `runtime`.
 
@@ -361,6 +361,22 @@ Good to know:
 - The data comes from the capability, not from your agent. Your agent does not run when the reviewer opens the panel.
 - A tenant can replace an agent's panels with a per-agent override. The override replaces the manifest list entirely; it is not merged. There is no portal editor for overrides yet.
 
+
+### review_context_display
+
+Whether the Inbox shows the context panel on this agent's threads. Optional; snake_case like `review_context_panels`.
+
+| Value | What the reviewer sees |
+|---|---|
+| `shown` (default) | The panel is open unless the reviewer has closed it. Their choice is remembered. |
+| `collapsed` | The panel is closed when each of this agent's threads opens. The reviewer can open it for that thread. |
+| `hidden` | No context panel and no toggle on this agent's threads. Use it when the draft already carries everything. |
+
+```json
+"review_context_display": "collapsed"
+```
+
+A tenant's panel override replaces the panels, not this setting.
 ## outputSchema and uiHints
 
 `outputSchema` is a JSON Schema for what your agent returns in `AgentResponse.structured`. `uiHints` tells the portal how to show it on a run's detail page (**Activity › Runs**).

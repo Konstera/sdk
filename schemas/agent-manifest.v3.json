@@ -209,6 +209,12 @@
       }
     },
 
+    "review_context_display": {
+      "enum": ["shown", "collapsed", "hidden"],
+      "default": "shown",
+      "description": "Whether the Reviewer Inbox shows the context panel (review_context_panels) on this agent's threads. shown: open, unless the reviewer has closed it (their choice is remembered). collapsed: closed when each of the agent's threads opens; the reviewer can open it for that thread. hidden: no context panel and no toggle on the agent's threads, e.g. when the draft itself carries everything. A tenant override of the panels does not change this."
+    },
+
     "review_context_panels": {
       "type": "array",
       "description": "ADR-026: the agent's default Reviewer Inbox context panel. Up to four widgets in fixed slots (header, primary, secondary, footer), at most one per slot; each widget is fed by one read-only capability the manifest declares in capabilities.needs[], or by the thread's draft (source.from: draft). A panel whose capability isn't bound for an instance is not shown. With no panels declared the context panel is blank: the platform has no default. A per-instance override (agent_review_panel_overrides) replaces this list entirely. Snake_case key as written in ADR-026.",

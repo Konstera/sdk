@@ -189,7 +189,8 @@ Declare up to four panels in `review_context_panels` (slots `header`, `primary`,
 A panel does not show when:
 
 - its capability is not bound for this agent;
-- the tenant set a per-agent panel override, which replaces your manifest panels entirely.
+- the tenant set a per-agent panel override, which replaces your manifest panels entirely;
+- your manifest sets `review_context_display` to `hidden` (no panel), or to `collapsed` (closed until the reviewer opens it). See [review_context_display](manifest-reference.md#review_context_display).
 
 The upload is rejected if two panels share a slot, or a panel's capability is not in `capabilities.needs`.
 
