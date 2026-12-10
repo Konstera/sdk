@@ -1,9 +1,14 @@
 """CapabilityService — agent-facing view of the ADR-013 capability layer.
 
-Two operations mirror the kernel MCP tools:
+Three operations mirror the kernel MCP tools:
 
   await ctx.capability.available(name) -> bool
   await ctx.capability.call(name, **args) -> Any  (canonical shape)
+  await ctx.capability.bindings(name) -> list[dict]  (bound connections)
+
+When a capability is bound to several connections (two runners, two
+mailboxes), `call(name, via_connection="alias", **args)` sends the call to
+that one connection instead of the default binding.
 
 Purpose-first indirection over connectors. The agent asks for a canonical
 capability (`orders.lookup_by_email`, `tickets.reply`, `knowledge.search`,
@@ -80,7 +85,45 @@ class CapabilityService:
             return False
         return bool(parsed.get("available", False))
 
-    async def call(self, name: str, /, **args: Any) -> Any:
+    async def bindings(self, name: str) -> list[dict[str, Any]]:
+        """List the connections a capability is bound to on this agent.
+
+        In default-binding order (the first is the one `call()` uses when
+        `via_connection` is not given). Names only, never config or
+        credentials. Empty when unbound.
+
+        Args:
+            name: The canonical capability name (e.g. `"runner.jobs.start"`).
+
+        Returns:
+            A list of `{"connection": alias, "connectorType": str,
+            "usable": bool}`. `usable` is False when the connection is bound
+            but can't serve the capability. Fails closed (empty list) on
+            malformed responses.
+
+        Example:
+            >>> runners = await ctx.capability.bindings("runner.jobs.start")
+            >>> alias = runners[1]["connection"]
+            >>> await ctx.capability.call(
+            ...     "runner.jobs.start", via_connection=alias, repo="web"
+            ... )
+        """
+        raw = await self._mcp.call_tool_for_result(
+            "capability_bindings",
+            {"callerInstanceId": self._instance, "name": name},
+        )
+        try:
+            parsed = json.loads(raw) if raw else {}
+        except json.JSONDecodeError:
+            return []
+        items = parsed.get("bindings") if isinstance(parsed, dict) else None
+        if not isinstance(items, list):
+            return []
+        return [b for b in items if isinstance(b, dict)]
+
+    async def call(
+        self, name: str, /, *, via_connection: str | None = None, **args: Any
+    ) -> Any:
         """Invoke a capability by canonical name.
 
         `name` is positional-only so a capability can take an argument called
@@ -88,12 +131,21 @@ class CapabilityService:
 
             await ctx.capability.call("db.proc.stats", name="dbo.procX")
 
+        `via_connection` picks ONE of the connections the capability is bound
+        to, by alias, instead of the default binding (the first one, or a
+        fan-out across all of them for list reads). It is sent to the kernel
+        as `connection`, never inside the capability's args. The kernel
+        refuses an alias the capability is not bound to on this agent
+        (`CapabilityUnbound`). List the aliases with `bindings()`.
+
         Args are the canonical arg shape per the capability catalogue. Response
         is always the canonical response shape regardless of which connector
         (Shopify, BigCommerce, custom REST, etc.) backs the capability.
 
         Args:
             name: Canonical capability name (positional-only).
+            via_connection: Optional alias of one bound connection to send
+                the call to. `None` (default) keeps the default routing.
             **args: Capability-specific keyword arguments. Shape documented
                 per capability in the catalogue.
 
@@ -104,7 +156,8 @@ class CapabilityService:
 
         Raises:
             CapabilityUnbound: No binding for this capability on this agent
-                instance. Expected for optional capabilities — guard with
+                instance (or, with `via_connection`, none on that
+                connection). Expected for optional capabilities — guard with
                 `available()` first.
             CapabilityUpstreamFailed: The connector or REST recipe backing
                 this capability threw, or returned a response that didn't
@@ -131,6 +184,8 @@ class CapabilityService:
             "name": name,
             "argsJson": json.dumps(args, default=str),
         }
+        if via_connection:
+            params["connection"] = via_connection
         # The invocation this call belongs to. The kernel uses it only to let a
         # human-authored call (a ticket reply after a reviewer approved it) act
         # for that reviewer, after checking it against its own records.

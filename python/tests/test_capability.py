@@ -224,3 +224,73 @@ class TestExceptionHierarchy:
         # which in turn subclasses RuntimeError so `except RuntimeError:`
         # catches everything (useful for defensive top-level handlers).
         assert issubclass(CapabilityError, RuntimeError)
+
+
+class TestCallViaConnection:
+    """`via_connection` picks one bound connection by alias. It is sent as the
+    top-level `connection` param, never inside the capability's args."""
+
+    async def test_sends_connection_alias_outside_args_json(self):
+        mcp = RecordingMcp(response="{}")
+        cap = CapabilityService(mcp, "inst-1")  # type: ignore[arg-type]
+
+        await cap.call("runner.jobs.start", via_connection="runner-b", repo="web")
+
+        tool, args = mcp.calls[0]
+        assert tool == "capability_call"
+        assert args["connection"] == "runner-b"
+        assert json.loads(args["argsJson"]) == {"repo": "web"}
+
+    async def test_capability_arg_called_connection_is_not_the_alias(self):
+        mcp = RecordingMcp(response="{}")
+        cap = CapabilityService(mcp, "inst-1")  # type: ignore[arg-type]
+
+        await cap.call("db.query", connection="primary")
+
+        args = mcp.calls[0][1]
+        assert "connection" not in args
+        assert json.loads(args["argsJson"]) == {"connection": "primary"}
+
+    async def test_omits_connection_by_default(self):
+        mcp = RecordingMcp(response="{}")
+        cap = CapabilityService(mcp, "inst-1")  # type: ignore[arg-type]
+
+        await cap.call("runner.jobs.start", repo="web")
+
+        assert "connection" not in mcp.calls[0][1]
+
+    async def test_unbound_alias_raises_capability_unbound(self):
+        mcp = RecordingMcp(
+            raises=RuntimeError(
+                "[Unbound] Agent a: 'runner.jobs.start' is not bound to connection 'runner-c'"
+            )
+        )
+        cap = CapabilityService(mcp, "inst-1")  # type: ignore[arg-type]
+
+        with pytest.raises(CapabilityUnbound, match="runner-c"):
+            await cap.call("runner.jobs.start", via_connection="runner-c")
+
+
+class TestBindings:
+    async def test_returns_bound_connections(self):
+        payload = {
+            "bindings": [
+                {"connection": "runner-a", "connectorType": "advance_companion", "usable": True},
+                {"connection": "runner-b", "connectorType": "advance_companion", "usable": True},
+            ]
+        }
+        mcp = RecordingMcp(response=json.dumps(payload))
+        cap = CapabilityService(mcp, "inst-1")  # type: ignore[arg-type]
+
+        result = await cap.bindings("runner.jobs.start")
+
+        assert [b["connection"] for b in result] == ["runner-a", "runner-b"]
+        assert mcp.calls == [
+            ("capability_bindings", {"callerInstanceId": "inst-1", "name": "runner.jobs.start"})
+        ]
+
+    @pytest.mark.parametrize("raw", ["", "<not-json>", '{"other": 1}', "[]", '{"bindings": "x"}'])
+    async def test_fails_closed_to_empty_list(self, raw: str):
+        mcp = RecordingMcp(response=raw)
+        cap = CapabilityService(mcp, "inst-1")  # type: ignore[arg-type]
+        assert await cap.bindings("x") == []
