@@ -153,6 +153,18 @@ await ctx.capability.call("refunds.create", order_id=order["id"], amount=amount)
 
 Required/optional is declared in `manifest.capabilities.needs[].required`.
 
+### 3.5 Choosing one of several bound connections (Python SDK 0.10.0+)
+
+A capability can be bound to several connections on one agent (two runners, two mailboxes). By default a call goes to the first binding (or fans out across all of them, for list reads). To send it to one connection, pass its alias as `via_connection`; `bindings()` lists the aliases.
+
+```python
+runners = await ctx.capability.bindings("runner.jobs.start")
+# [{"connection": "runner-a", "connectorType": "...", "usable": True}, ...]
+job = await ctx.capability.call("runner.jobs.start", via_connection="runner-b", repo="web")
+```
+
+`via_connection` is keyword-only and never part of the capability's args. An alias the capability is not bound to on this agent raises `CapabilityUnbound`: the binding is the permission. Needs a Konstera platform whose `capability_call` accepts `connection` and that has the `capability_bindings` tool.
+
 ---
 
 ## 4. Writing data via capabilities
