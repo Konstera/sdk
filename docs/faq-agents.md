@@ -72,6 +72,10 @@ if await ctx.capability.available("tickets.update_status"):
 
 Panel capabilities (`review_context_panels`) should usually be optional.
 
+### How does my agent query a database (Snowflake)?
+
+Declare the queries and statements in your manifest's [`named_operations`](manifest-reference.md#named_operations) and call them by name through `db.query.named` and `db.execute.named`. Your SQL ships and is versioned with your agent. The connection the tenant binds sets the role, what may be read and written, and where your logical schemas (`{{NAME}}`) are. Your operations are checked on that connection when the agent is bound and before each new version runs. A call to an operation whose schema the connection has not mapped yet fails with "is not set up on this connection yet".
+
 ### Why is my capability "not bound"?
 
 `ctx.capability.call()` raises `CapabilityUnbound` when this agent has no binding for that name. Check:
@@ -189,7 +193,8 @@ Declare up to four panels in `review_context_panels` (slots `header`, `primary`,
 A panel does not show when:
 
 - its capability is not bound for this agent;
-- the tenant set a per-agent panel override, which replaces your manifest panels entirely.
+- the tenant set a per-agent panel override, which replaces your manifest panels entirely;
+- your manifest sets `review_context_display` to `hidden` (no panel), or to `collapsed` (closed until the reviewer opens it). See [review_context_display](manifest-reference.md#review_context_display).
 
 The upload is rejected if two panels share a slot, or a panel's capability is not in `capabilities.needs`.
 
