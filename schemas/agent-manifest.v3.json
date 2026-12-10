@@ -104,6 +104,44 @@
       }
     },
 
+    "named_operations": {
+      "type": "object",
+      "description": "ADR-073 §6: the agent's own named database queries and statements, versioned with its code. They run through db.query.named / db.execute.named on a connection of this dialect, under that connection's role, allowlists and schema_map; only this agent can call them. Checked against the rules on upload, and against each bound connection (compiled, not run) when the agent is bound and before its version is switched.",
+      "additionalProperties": false,
+      "required": ["dialect"],
+      "properties": {
+        "dialect": { "enum": ["snowflake"], "description": "The SQL dialect: the connection type that runs these operations." },
+        "schemas": {
+          "type": "object",
+          "description": "Logical schema names the SQL uses as {{NAME}}. Each connection maps them to real ones in its schema_map (e.g. a dev and a prod connection); default is used when the connection does not. A name with neither leaves the operations that use it not set up on that connection.",
+          "maxProperties": 20,
+          "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$" },
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "description": { "type": "string", "maxLength": 500 },
+              "default": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_$]{0,254}(\\.[A-Za-z_][A-Za-z0-9_$]{0,254})?$", "description": "DATABASE.SCHEMA (or SCHEMA, in the connection's database)." }
+            }
+          }
+        },
+        "queries": {
+          "type": "object",
+          "description": "Read operations (db.query.named): name → one SELECT or WITH … SELECT. Needs db.query.named in capabilities.needs.",
+          "maxProperties": 100,
+          "propertyNames": { "pattern": "^[A-Za-z0-9_.-]{1,64}$" },
+          "additionalProperties": { "$ref": "#/$defs/namedOperation" }
+        },
+        "statements": {
+          "type": "object",
+          "description": "Write operations (db.execute.named): name → one MERGE INTO, INSERT INTO, UPDATE … WHERE or DELETE FROM … WHERE on a table in the connection's write_allowlist. Needs db.execute.named in capabilities.needs.",
+          "maxProperties": 100,
+          "propertyNames": { "pattern": "^[A-Za-z0-9_.-]{1,64}$" },
+          "additionalProperties": { "$ref": "#/$defs/namedOperation" }
+        }
+      }
+    },
+
     "contextRequirements": {
       "type": "object",
       "description": "ADR-040: declare context names (glossary terms, skills, ontology entities) the agent reads at runtime. The install flow cross-references these against the tenant's active Context Service repo; required names block install until present, recommended names warn. Rows written to agent_context_dependencies for the reverse-index view. All sections optional.",
@@ -399,6 +437,31 @@
   },
 
   "$defs": {
+    "namedOperation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sql"],
+      "properties": {
+        "description": { "type": "string", "maxLength": 500 },
+        "sql": { "type": "string", "minLength": 1, "maxLength": 8000, "description": "One statement, no ; or comments. Parameters as :name; logical schemas as {{NAME}}." },
+        "params": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "type"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" },
+              "type": { "enum": ["int", "decimal", "date", "datetime", "string", "bool", "rows"] },
+              "required": { "type": "boolean", "default": true },
+              "maxLength": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        "max_rows": { "type": "integer", "minimum": 1, "maximum": 5000, "description": "Queries: most rows returned (default 1000)." }
+      }
+    },
     "errorCategory": {
       "enum": [
         "input_invalid",

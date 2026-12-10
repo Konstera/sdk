@@ -72,6 +72,10 @@ if await ctx.capability.available("tickets.update_status"):
 
 Panel capabilities (`review_context_panels`) should usually be optional.
 
+### How does my agent query a database (Snowflake)?
+
+Declare the queries and statements in your manifest's [`named_operations`](manifest-reference.md#named_operations) and call them by name through `db.query.named` and `db.execute.named`. Your SQL ships and is versioned with your agent. The connection the tenant binds sets the role, what may be read and written, and where your logical schemas (`{{NAME}}`) are. Your operations are checked on that connection when the agent is bound and before each new version runs. A call to an operation whose schema the connection has not mapped yet fails with "is not set up on this connection yet".
+
 ### Why is my capability "not bound"?
 
 `ctx.capability.call()` raises `CapabilityUnbound` when this agent has no binding for that name. Check:

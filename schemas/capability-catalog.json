@@ -1296,10 +1296,84 @@
       }
     },
     {
+      "key": "db.execute.named",
+      "display_name": "Run a named database statement",
+      "category": "db",
+      "description": "Runs one of the named statements this agent may run (MERGE, INSERT, UPDATE or DELETE on a table in the connection's write_allowlist): its own, declared in its manifest's named_operations (ADR-073 §6), or the connection's shared named_statements, with typed parameters, or a batch of them in order in one transaction, committed only if every step succeeds (any failure rolls all back). A rows parameter carries a JSON array of row objects (at most 20,000 rows / 16 MB) that the statement reads with PARSE_JSON and FLATTEN. Agents never send SQL. Changes the customer's data, so it is never auto-bound and is blocked in eval mode. Implementers: Snowflake.",
+      "effect": "write",
+      "fanout": false,
+      "traits": [],
+      "cache_ttl_seconds": null,
+      "arg_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Name of a named statement (for a single statement): the agent's own (named_operations.statements) or one of the connection's named_statements, e.g. publish_results"
+          },
+          "params": {
+            "type": "object",
+            "description": "Parameter values by name, typed as for db.query.named (int, decimal, date, datetime, string, bool, rows)."
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "description": "A batch instead of name/params: statements run in this order in one transaction.",
+            "items": {
+              "type": "object",
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "params": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "response_schema": {
+        "type": "object",
+        "required": [
+          "committed",
+          "steps"
+        ],
+        "properties": {
+          "committed": {
+            "type": "boolean"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "rowsAffected": {
+                  "type": "integer"
+                },
+                "queryId": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "key": "db.query.named",
       "display_name": "Run a named database query",
       "category": "db",
-      "description": "Runs one of the connection's admin-defined named queries (a SELECT over views, or EXEC of an allow-listed procedure) against SQL Server with typed parameters. Off unless the connection enables business data access. Agents never send SQL. Bounded: max_rows (default 1000, at most 5000), 5 MB, command timeout; read-only intent, always rolled back.",
+      "description": "Runs a named query with typed parameters: the agent's own, declared in its manifest's named_operations (Snowflake, ADR-073 §6), or one of the connection's admin-defined named_queries; on SQL Server a SELECT over views or EXEC of an allow-listed procedure (off unless the connection enables business data access); on Snowflake a SELECT over objects in the connection's object_allowlist, under its role. Agents never send SQL. Bounded: max_rows (default 1000, at most 5000), 5 MB, statement timeout; always rolled back. Same response shape on both.",
       "effect": "read",
       "fanout": false,
       "traits": [
@@ -1315,11 +1389,11 @@
           "name": {
             "type": "string",
             "maxLength": 64,
-            "description": "Name of a query in the connection's named_queries, e.g. psp_settlements"
+            "description": "Name of a named query: the agent's own (named_operations.queries) or one of the connection's named_queries, e.g. daily_sales"
           },
           "params": {
             "type": "object",
-            "description": "Parameter values by name. Types are set by the query: int and decimal as JSON numbers (decimal also as a string), date as yyyy-MM-dd, datetime as yyyy-MM-ddTHH:mm[:ss], string, bool. Unknown, missing or mistyped parameters are refused."
+            "description": "Parameter values by name. Types are set by the query: int and decimal as JSON numbers (decimal also as a string), date as yyyy-MM-dd, datetime as yyyy-MM-ddTHH:mm[:ss], string, bool; on Snowflake also rows (a JSON array of objects, at most 20,000 rows / 16 MB). Unknown, missing or mistyped parameters are refused."
           }
         }
       },

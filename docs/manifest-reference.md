@@ -17,6 +17,7 @@ Examples on this page come from the reference agents and the [review actions dem
 - [kernelServices](#kernelservices)
 - [permissions](#permissions)
 - [capabilities.needs](#capabilitiesneeds)
+- [named_operations](#named_operations)
 - [llmRequirements](#llmrequirements)
 - [config](#config)
 - [reviewActions](#reviewactions)
@@ -155,6 +156,67 @@ if await ctx.capability.available("orders.lookup_by_email"):
 `ctx.capability.call()` raises `CapabilityUnbound` when there is no binding, and `CapabilityUpstreamFailed` when the connected system fails.
 
 **In the portal:** **Bindings › Connections this agent uses** (summary) and **Bindings › Step 2 · Data & tools** (binding).
+
+## named_operations
+
+Your agent's own database queries and statements, versioned with your code. Your code runs them by name through `db.query.named` (reads) and `db.execute.named` (writes); it never sends SQL at run time. Dialect: `snowflake` for now.
+
+The connection you are bound to stays the security boundary. Its role, `object_allowlist` and `write_allowlist` decide what any agent's SQL may read and write, and its `schema_map` says where your logical schemas are. Only your agent can call its own operations. If the connection also defines an operation with the same name, yours wins for your agent.
+
+| Field | Type | Rules |
+|---|---|---|
+| `dialect` | string | Required. `snowflake`. |
+| `schemas` | object | Logical schema names your SQL uses as `{{NAME}}` (letters, digits, `_`; up to 20). Each has an optional `default` (`DATABASE.SCHEMA` or `SCHEMA`) and `description`. |
+| `queries` | object | Name → operation. One `SELECT` or `WITH … SELECT`. Needs `db.query.named` in [`capabilities.needs`](#capabilitiesneeds). |
+| `statements` | object | Name → operation. One `MERGE INTO`, `INSERT INTO`, `UPDATE … WHERE` or `DELETE FROM … WHERE`. Needs `db.execute.named`. |
+
+An operation has `sql` (required, at most 8,000 characters), `params`, `max_rows` (queries: default 1000, at most 5000) and `description`:
+
+- **`sql`:** one statement, with no `;` and no comments. Parameters appear as `:name`, logical schemas as `{{NAME}}`. Stages, `IDENTIFIER()`, user-defined functions, `SYSTEM$` functions, the `SNOWFLAKE` database and `INFORMATION_SCHEMA` are refused. The only table function allowed is `FLATTEN`.
+- **`params`:** `[{name, type, required, maxLength}]`. `type` is `int`, `decimal`, `date`, `datetime`, `string`, `bool`, or `rows` (a JSON array of row objects, statements only). Every parameter you declare must be used, and every one you use must be declared.
+
+```json
+"named_operations": {
+  "dialect": "snowflake",
+  "schemas": {
+    "SALES":  { "default": "ANALYTICS.SALES", "description": "Sales marts (read)" },
+    "OUTPUT": { "description": "Where this agent writes its results" }
+  },
+  "queries": {
+    "daily_totals": {
+      "sql": "SELECT STORE, SUM(NET) AS NET FROM {{SALES}}.ORDERS WHERE DAY = :day GROUP BY STORE",
+      "params": [{ "name": "day", "type": "date" }],
+      "max_rows": 500
+    }
+  },
+  "statements": {
+    "publish": {
+      "sql": "MERGE INTO {{OUTPUT}}.DAILY t USING (SELECT STORE, SUM(NET) AS NET FROM {{SALES}}.ORDERS WHERE DAY = :day GROUP BY STORE) s ON t.STORE = s.STORE WHEN MATCHED THEN UPDATE SET NET = s.NET WHEN NOT MATCHED THEN INSERT (STORE, NET) VALUES (s.STORE, s.NET)",
+      "params": [{ "name": "day", "type": "date" }]
+    }
+  }
+}
+```
+
+**Schemas.** A connection maps your logical names in its `schema_map`, for example `{ "OUTPUT": "ANALYTICS.RESULTS_DEV" }` on a dev connection. Without a mapping the `default` is used. With neither, the operations that use that schema are **not set up** on that connection. A call to one fails with "is not set up on this connection yet", so your agent can ship operations before their tables exist and handle that case.
+
+**When they are checked:**
+
+| When | What |
+|---|---|
+| Upload | The statement rules and parameters, with stand-in schemas (see [Checks beyond the schema](#checks-beyond-the-schema)). |
+| Binding `db.query.named` / `db.execute.named` to a connection | Each operation is resolved on that connection, checked against its allowlists and compiled with `EXPLAIN` (nothing is run). A refused one stops the binding. Not set up is reported, not refused. |
+| Switching the agent to a new version | The same, on every bound connection, for the new version's operations. The portal shows the admin what is new or changed before the switch. |
+| Every call, and the connection's test | The same rules again. |
+
+**In your code:**
+
+```python
+rows = await ctx.capability.call("db.query.named", name="daily_totals", params={"day": "2026-12-09"})
+await ctx.capability.call("db.execute.named", name="publish", params={"day": "2026-12-09"})
+```
+
+**In the portal:** **Bindings › Database operations** lists each operation with its SQL and can check them on the bound connections.
 
 ## llmRequirements
 
@@ -413,6 +475,9 @@ At upload, the platform also rejects a manifest when:
 - a `payload` uses a variable outside the allowed list, or `inputs.<field>` that `requiresInput` does not declare;
 - an `email` action's `payload` lacks `to`, `subject` or `body`;
 - two `review_context_panels` use the same `slot`;
-- a panel's `source.capability` is not declared in `capabilities.needs`.
+- a panel's `source.capability` is not declared in `capabilities.needs`;
+- `named_operations` has queries without `db.query.named` (or statements without `db.execute.named`) in `capabilities.needs`;
+- a `named_operations` name is both a query and a statement;
+- an operation's SQL uses a `{{NAME}}` not declared in `named_operations.schemas`, breaks the dialect's statement rules, or uses a parameter it does not declare (or declares one it does not use).
 
 Local validation with the JSON Schema does not catch these. See [Getting started › Validate the manifest locally](getting-started.md#5-validate-the-manifest-locally).
