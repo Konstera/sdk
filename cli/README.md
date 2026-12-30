@@ -2,7 +2,7 @@
 
 The agent-authoring tool for the Konstera platform. Scaffold, validate, build, and deploy agents from the command line.
 
-**Status**: v0.2 shipping. `konstera version`, `konstera manifest validate`, `konstera init`, `konstera build` all work today; `deploy` and `dev up/down` are stubbed and print the manual path. See [ROADMAP.md](../ROADMAP.md) and [Deferred commands](#deferred-commands-in-v01) below.
+**Status**: v0.6 shipping. `konstera version`, `konstera manifest validate`, `konstera init`, `konstera build`, `konstera deploy` and `konstera connection secret` all work today; `dev up/down` are stubbed and print the manual path. See [ROADMAP.md](../ROADMAP.md) and [Deferred commands](#deferred-commands-in-v01) below.
 
 ## Install
 
