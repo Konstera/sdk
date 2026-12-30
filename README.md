@@ -25,7 +25,7 @@ sdk/
 ├── python/              # konstera-sdk (Python) + konstera-sdk-contexts
 ├── typescript/          # @konstera/sdk + @konstera/sdk-contexts (pnpm workspace)
 ├── dotnet/              # Konstera.Sdk + Konstera.Sdk.Contexts (dotnet 10)
-├── cli/                 # konstera CLI (.NET 10 AoT; planned Phase 2)
+├── cli/                 # konstera CLI (init / manifest validate / build / deploy — shipping)
 ├── devx-mcp/            # @konstera/devx-mcp — MCP server exposing the capability catalogue
 ├── schemas/             # agent-manifest.v3.json + standard-context-pack-v1.json (single source of truth)
 ├── docs/                # developer-stack roadmap + ADR links (public-facing docs live at konstera.ai/docs)
@@ -51,21 +51,21 @@ All three share the same `MAJOR.MINOR` as the source JSON in `schemas/standard-c
 
 **`@konstera/devx-mcp`** — an MCP server that lets Claude Code, Cursor, Windsurf, and Claude Desktop query the Konstera capability catalogue inline. Three tools: `catalogue_list_capabilities`, `catalogue_get_capability`, `catalogue_search`. Install snippets for all four clients in [devx-mcp/README.md](./devx-mcp/README.md).
 
-## Konstera CLI (planned Phase 2)
+## Konstera CLI
 
-**`konstera`** (aliased `kn`) — the build / test / deploy / observe tool. Planned command surface:
+**`konstera`** — the init / validate / build / deploy tool. Shipping today; command surface:
 
 ```
-konstera login / logout / whoami / config               # auth + profiles
-konstera llm add / providers / test                     # BYOK provider setup
-konstera init --template <t>                            # scaffold agent
-konstera manifest validate                              # check against schema
-konstera build / push / deploy                          # ship an agent
-konstera invoke / invocation list / logs                # exercise + observe
-konstera dev                                            # local run (compose-based v0.1)
+konstera init <name>                 # scaffold an agent (python / typescript / dotnet)
+konstera manifest validate <path>    # check a manifest against the v3 schema
+konstera build [--push]              # build the agent image (shims docker buildx)
+konstera deploy [--image <ref>]      # build + push, then publish the manifest to your workspace
+konstera login                       # interactive browser sign-in (device code)
+konstera connection secret <alias>   # upload a connection's secrets
+konstera mcp / plugin / dev / version
 ```
 
-Target: 2026-11-07. Distributed via brew / scoop / winget / GitHub Releases + as a `dotnet tool`. See [cli/README.md](./cli/README.md) for scope + status.
+Distributed via GitHub Releases. See [cli/README.md](./cli/README.md) for the full command surface + status.
 
 ## Build an agent — the three files
 
